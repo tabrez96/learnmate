@@ -109,7 +109,7 @@ data class MessageDto(
     val role: String,
     val text: String,
     val sources: List<PassageSourceDto> = emptyList(),
-    /** Free-form drawing instructions; a later ticket parses them. */
+    /** Visual block; parsed by `parseVisual`. */
     val visual: JsonObject? = null,
     val outside: Boolean = false,
     @SerialName("source_url") val sourceUrl: String? = null,

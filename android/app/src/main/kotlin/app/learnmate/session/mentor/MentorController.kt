@@ -211,13 +211,13 @@ class MentorController(
         allowed: Boolean,
     ): ChatItem =
         if (m.outside) {
-            ChatItem.Outside(nextKey(), m.text, outsideSourceLine(m.sourceUrl), m.visual != null)
+            ChatItem.Outside(nextKey(), m.text, outsideSourceLine(m.sourceUrl), parseVisual(m.visual))
         } else {
             ChatItem.Mentor(
                 nextKey(),
                 m.text,
                 sourceLine(m.sources),
-                m.visual != null,
+                parseVisual(m.visual),
                 question.takeIf { m.canCheckOutside && allowed },
             )
         }

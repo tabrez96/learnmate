@@ -18,7 +18,7 @@ sealed interface ChatItem {
         override val key: String,
         val text: String,
         val source: String?,
-        val hasVisual: Boolean = false,
+        val visual: Visual? = null,
         val checkOutsideFor: String? = null,
     ) : ChatItem
 
@@ -27,7 +27,7 @@ sealed interface ChatItem {
         override val key: String,
         val text: String,
         val source: String?,
-        val hasVisual: Boolean = false,
+        val visual: Visual? = null,
     ) : ChatItem
 
     data class Student(
