@@ -11,6 +11,7 @@ import app.learnmate.data.budget.BudgetRepository
 import app.learnmate.data.db.LearnmateDatabase
 import app.learnmate.data.exams.ExamRepository
 import app.learnmate.data.family.FamilyRepository
+import app.learnmate.data.home.HomeRepository
 import app.learnmate.data.materials.MaterialRepository
 import app.learnmate.data.mentor.MentorRepository
 import app.learnmate.data.plan.PlanRepository
@@ -54,6 +55,7 @@ class AppContainer(
         OfflineEndRepository(database, fallbackPasswordCache, outboxScheduler)
     }
     val budgetRepository by lazy { BudgetRepository(api) }
+    val homeRepository by lazy { HomeRepository(api) }
     val familyRepository by lazy { FamilyRepository(api, fallbackPasswordCache) }
     val subjectRepository by lazy { SubjectRepository(api) }
     val materialRepository by lazy { MaterialRepository(api) }

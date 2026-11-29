@@ -14,6 +14,7 @@ from learnmate.api import (
     data,
     exams,
     family,
+    home,
     materials,
     mentor,
     plan,
@@ -116,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(presence.router)
     app.include_router(plan.router)
+    app.include_router(home.router)
     app.include_router(mentor.router)
     app.include_router(assess.router)
     app.include_router(challenges.router)
