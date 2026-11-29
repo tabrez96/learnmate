@@ -77,6 +77,14 @@ interface LearnmateApi {
     @GET("progress")
     suspend fun progress(): ProgressDto
 
+    @GET("home")
+    suspend fun home(): HomeDto
+
+    @GET("tests/recent")
+    suspend fun recentTests(
+        @Query("limit") limit: Int,
+    ): List<TestRowDto>
+
     @POST("sessions/{id}/mentor/lesson")
     suspend fun startLesson(
         @Path("id") sessionId: Long,

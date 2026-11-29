@@ -114,6 +114,29 @@ fun progressDto() =
         completedChallenges = 2,
     )
 
+fun testRowDto(
+    id: Long = 1,
+    status: String = "done",
+    scorePct: Int? = 80,
+    band: String? = "B",
+) = TestRowDto(id, "daily", "Photosynthesis", "2026-01-05T10:00:00", status, scorePct, band)
+
+fun homeDto() =
+    HomeDto(
+        childName = "Sam",
+        grade = 7,
+        level = LevelDto(2, "Starter", "Learner", 200, 400, 80),
+        streakDays = 3,
+        points = 320,
+        sessionsThisWeek = 2,
+        daysThisWeek = 3,
+        averageGrade = AverageGradeDto(88, "B"),
+        today = TodayDto("none"),
+        recentTests = listOf(testRowDto(), testRowDto(2, "missed", null, null)),
+        nextExam = NextExamDto("Science", "2026-01-15"),
+        telegramHandle = "@parent",
+    )
+
 fun lessonDto() =
     LessonDto(
         sessionId = 7,
@@ -177,6 +200,8 @@ class FakeLearnmateApi : LearnmateApi {
     var telegramCodeValue = "abc123"
     var plan = planDto()
     var progress = progressDto()
+    var home = homeDto()
+    var recentTests = listOf(testRowDto())
     var lesson = lessonDto()
     var checkResult = CheckResultDto(true, 1, "Because.", 5)
     var messages = listOf(messageDto(1, "student"), messageDto(2))
@@ -189,6 +214,7 @@ class FakeLearnmateApi : LearnmateApi {
     val bodies = mutableListOf<Any>()
     val examQueries = mutableListOf<Long?>()
     val stepKeys = mutableListOf<String>()
+    val recentLimits = mutableListOf<Int>()
 
     private fun hit(name: String) {
         calls += name
@@ -271,6 +297,17 @@ class FakeLearnmateApi : LearnmateApi {
     override suspend fun progress(): ProgressDto {
         hit("progress")
         return progress
+    }
+
+    override suspend fun home(): HomeDto {
+        hit("home")
+        return home
+    }
+
+    override suspend fun recentTests(limit: Int): List<TestRowDto> {
+        hit("recentTests")
+        recentLimits += limit
+        return recentTests
     }
 
     override suspend fun startLesson(sessionId: Long): LessonDto {
