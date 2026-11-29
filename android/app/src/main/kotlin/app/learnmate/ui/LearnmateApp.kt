@@ -35,6 +35,7 @@ fun LearnmateApp(
     // Keyed by startGraph so a saved back stack only restores under the start graph it was saved with.
     navController: NavHostController = key(startGraph) { rememberNavController() },
     firstRun: @Composable (onDone: () -> Unit, onSettings: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S01", "First run") },
+    parentHome: @Composable (onStart: () -> Unit, onSettings: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S01", "Parent home") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = LearnmateTheme.colors.paper) {
@@ -46,7 +47,9 @@ fun LearnmateApp(
                         { navController.navigate(Settings) },
                     )
                 }
-                composable<ParentHome> { PlaceholderScreen("S01", "Parent home") }
+                composable<ParentHome> {
+                    parentHome({ navController.navigate(TodaysMaterial) }, { navController.navigate(Settings) })
+                }
                 composable<TodaysMaterial> { PlaceholderScreen("S02", "Today's material") }
                 composable<HandOver> { PlaceholderScreen("S03", "Hand over") }
                 composable<Settings> { PlaceholderScreen("S09", "Settings") }
