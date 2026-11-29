@@ -1,6 +1,7 @@
 package app.learnmate.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -76,6 +77,30 @@ class LearnmateAppTest {
         pressBack()
         compose.onNodeWithText("S01 First run").assertDoesNotExist()
         assertTrue(compose.activity.isFinishing)
+    }
+
+    @org.junit.Test
+    fun parentHomeStartsSessionAndOpensSettings() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(
+                    StartGraph.Parent,
+                    nav,
+                    parentHome = { start, settings ->
+                        Column {
+                            GhostButton("Start", start)
+                            GhostButton("Edit", settings)
+                        }
+                    },
+                )
+            }
+        }
+        compose.onNodeWithText("Start").performClick()
+        compose.onNodeWithText("S02 Today's material").assertIsDisplayed()
+        pressBack()
+        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("S09 Settings").assertIsDisplayed()
     }
 
     @org.junit.Test

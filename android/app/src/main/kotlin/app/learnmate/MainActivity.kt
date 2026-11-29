@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import app.learnmate.ui.LearnmateApp
 import app.learnmate.ui.firstrun.FirstRunRoute
+import app.learnmate.ui.home.ParentHomeRoute
 import app.learnmate.ui.mentor.MentorRoute
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.resolveStartGraph
@@ -35,7 +36,12 @@ class MainActivity : ComponentActivity() {
             val start = startGraph
             if (mode != null && start != null) {
                 LearnmateTheme(darkTheme = mode.isDark(isSystemInDarkTheme())) {
-                    LearnmateApp(start, firstRun = { done, settings -> FirstRunRoute(container, done, settings) }, mentor = {
+                    LearnmateApp(start, firstRun = { done, settings -> FirstRunRoute(container, done, settings) }, parentHome = {
+                        start,
+                        settings,
+                        ->
+                        ParentHomeRoute(container, start, settings)
+                    }, mentor = {
                         back,
                         test,
                         ->
