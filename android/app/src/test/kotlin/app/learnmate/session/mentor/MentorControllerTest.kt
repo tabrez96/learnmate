@@ -1,5 +1,6 @@
 package app.learnmate.session.mentor
 
+import app.learnmate.data.api.ApiJson
 import app.learnmate.data.api.BUDGET_BODY
 import app.learnmate.data.api.CheckResultDto
 import app.learnmate.data.api.FakeLearnmateApi
@@ -15,6 +16,7 @@ import app.learnmate.data.mentor.MentorRepository
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -216,6 +218,38 @@ class MentorControllerTest {
                     c.state.value.items
                         .last() as ChatItem.Mentor
                 ).checkOutsideFor,
+            )
+        }
+
+    @Test
+    fun `answer with a visual carries the parsed visual`() =
+        runTest {
+            twoSteps(null)
+            val bar =
+                ApiJson.parseToJsonElement(
+                    """{"kind":"chart","chart_type":"bar","caption":"C","alt_text":"A","labels":["x"],"values":[1]}""",
+                ) as JsonObject
+            val table =
+                ApiJson.parseToJsonElement(
+                    """{"kind":"table","caption":"C","alt_text":"A","columns":["x"],"rows":[["1"]]}""",
+                ) as JsonObject
+            api.postedMessage = PostMessageDto(message(1, "student", "Why?"), message(2, "mentor", "Here.").copy(visual = bar))
+            val c = loaded { send("Why?", false) }
+            assertTrue(
+                (
+                    c.state.value.items
+                        .last() as ChatItem.Mentor
+                ).visual is Visual.Chart,
+            )
+            api.postedMessage =
+                PostMessageDto(message(3, "student", "Why?"), message(4, "mentor", "Here.", outside = true).copy(visual = table))
+            c.send("Why?", true)
+            advanceUntilIdle()
+            assertTrue(
+                (
+                    c.state.value.items
+                        .last() as ChatItem.Outside
+                ).visual is Visual.Table,
             )
         }
 

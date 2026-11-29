@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,8 +27,10 @@ import androidx.compose.ui.test.pressKey
 import app.learnmate.session.mentor.BOOKS_ONLY_FOOTER
 import app.learnmate.session.mentor.ChatItem
 import app.learnmate.session.mentor.MentorUiState
+import app.learnmate.session.mentor.Visual
 import app.learnmate.ui.theme.LearnmateTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -195,7 +198,7 @@ class MentorScreenTest {
             state(
                 items =
                     listOf(
-                        ChatItem.Mentor("a", "Answer", "From: Science notes, p.32", hasVisual = true),
+                        ChatItem.Mentor("a", "Answer", "From: Science notes, p.32", visual = Visual.Unreadable),
                         ChatItem.Outside("b", "Outside answer", "Source: britannica.com"),
                     ),
             ),
@@ -203,6 +206,17 @@ class MentorScreenTest {
         compose.onNodeWithText("I couldn't show the picture, but the answer above still stands.").assertIsDisplayed()
         compose.onNodeWithText("Checked outside your books").assertIsDisplayed()
         compose.onNodeWithText("Source: britannica.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun `visual sits between reply text and source line`() {
+        val steps = Visual.Steps("Caption", "alt", listOf("One", "Two"))
+        show(state(items = listOf(ChatItem.Mentor("a", "Reply text", "From: Science notes, p.34", visual = steps))))
+        val text = compose.onNodeWithText("Reply text").getUnclippedBoundsInRoot()
+        val visual = compose.onNodeWithTag("visual").getUnclippedBoundsInRoot()
+        val source = compose.onNodeWithText("From: Science notes, p.34").getUnclippedBoundsInRoot()
+        assertTrue(visual.top >= text.bottom)
+        assertTrue(visual.bottom <= source.top)
     }
 
     @Test

@@ -74,7 +74,6 @@ import app.learnmate.session.mentor.ChatItem
 import app.learnmate.session.mentor.MentorController
 import app.learnmate.session.mentor.MentorUiState
 import app.learnmate.session.mentor.READY_FOR_TEST
-import app.learnmate.session.mentor.VISUAL_PLACEHOLDER
 import app.learnmate.session.mentor.elapsedMinutes
 import app.learnmate.ui.components.AlertTone
 import app.learnmate.ui.components.ChipTone
@@ -116,6 +115,7 @@ fun MentorScreen(
     onCheckOutside: (question: String) -> Unit,
     onRetry: (key: String) -> Unit,
     onReadyForTest: () -> Unit,
+    loadFigure: suspend (Long) -> ByteArray? = { null },
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().pageBackground(LearnmateTheme.colors.paper, LearnmateTheme.surfaces)) {
@@ -131,7 +131,19 @@ fun MentorScreen(
                 )
             val compact = maxWidth < 720.dp
             val chat: @Composable (Modifier) -> Unit = {
-                ChatCard(state, compact, onAnswer, onNextStep, onExplainAgain, onSend, onCheckOutside, onRetry, onReadyForTest, it)
+                ChatCard(
+                    state,
+                    compact,
+                    onAnswer,
+                    onNextStep,
+                    onExplainAgain,
+                    onSend,
+                    onCheckOutside,
+                    onRetry,
+                    onReadyForTest,
+                    loadFigure,
+                    it,
+                )
             }
             // ux.md: screens stack into one column below 720 dp.
             val panelMax = maxHeight * 0.35f
@@ -193,6 +205,7 @@ private fun ChatCard(
     onCheckOutside: (String) -> Unit,
     onRetry: (String) -> Unit,
     onReadyForTest: () -> Unit,
+    loadFigure: suspend (Long) -> ByteArray?,
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -209,7 +222,7 @@ private fun ChatCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(state.items, key = { it.key }) { item ->
-                    ChatBubble(item, state, bubbleMax, onAnswer, onCheckOutside, onRetry, onReadyForTest)
+                    ChatBubble(item, state, bubbleMax, onAnswer, onCheckOutside, onRetry, onReadyForTest, loadFigure)
                 }
                 if (showTyping) item(key = "typing") { TypingBubble() }
             }
@@ -227,6 +240,7 @@ private fun ChatBubble(
     onCheckOutside: (String) -> Unit,
     onRetry: (String) -> Unit,
     onReadyForTest: () -> Unit,
+    loadFigure: suspend (Long) -> ByteArray?,
 ) {
     val colors = LearnmateTheme.colors
     when (item) {
@@ -234,7 +248,7 @@ private fun ChatBubble(
         is ChatItem.Mentor ->
             MentorBubble(max) {
                 Text(item.text, color = colors.ink, style = MaterialTheme.typography.bodyLarge)
-                if (item.hasVisual) VisualPlaceholder(colors.paper)
+                item.visual?.let { VisualBlock(it, colors.paper, loadFigure) }
                 item.source?.let { Text(it, color = colors.inkSoft, style = MaterialTheme.typography.bodySmall) }
                 val question = item.checkOutsideFor
                 if (question != null && state.outsideAllowed) SecondaryButton("Check outside the books", { onCheckOutside(question) })
@@ -247,7 +261,7 @@ private fun ChatBubble(
                 ) {
                     LearnmateChip("Checked outside your books", ChipTone.Warn)
                     Text(item.text, color = colors.amberText, style = MaterialTheme.typography.bodyLarge)
-                    if (item.hasVisual) VisualPlaceholder(colors.card)
+                    item.visual?.let { VisualBlock(it, colors.card, loadFigure) }
                     item.source?.let { Text(it, color = colors.amberText, style = MaterialTheme.typography.bodySmall) }
                 }
             }
@@ -308,16 +322,6 @@ private fun StudentBubble(
                     .then(BubblePadding),
         )
     }
-}
-
-@Composable
-private fun VisualPlaceholder(background: Color) {
-    Text(
-        VISUAL_PLACEHOLDER,
-        color = LearnmateTheme.colors.inkSoft,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.fillMaxWidth().background(background, LearnmateShapes.button).padding(14.dp),
-    )
 }
 
 @Composable
@@ -464,5 +468,12 @@ fun MentorRoute(
         onCheckOutside = controller::checkOutside,
         onRetry = controller::retry,
         onReadyForTest = onReadyForTest,
+        loadFigure = { id ->
+            try {
+                container.materialRepository.figure(id)
+            } catch (_: ApiError) {
+                null
+            }
+        },
     )
 }
