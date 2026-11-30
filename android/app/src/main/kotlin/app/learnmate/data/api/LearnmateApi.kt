@@ -149,6 +149,12 @@ interface LearnmateApi {
     @POST("family/telegram-code")
     suspend fun telegramCode(): TelegramCodeDto
 
+    @POST("family/telegram-test")
+    suspend fun telegramTest()
+
+    @POST("family/fallback/code")
+    suspend fun fallbackCode()
+
     @GET("subjects")
     suspend fun subjects(): List<SubjectDto>
 

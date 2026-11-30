@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,6 +70,7 @@ fun LearnmateDialogHost(
                     .cardSurface(LearnmateTheme.surfaces, colors.card, LearnmateShapes.dialog)
                     .pointerInput(Unit) { detectTapGestures {} }
                     .padding(24.dp)
+                    .verticalScroll(rememberScrollState())
                     .semantics {
                         paneTitle = title
                         isTraversalGroup = true

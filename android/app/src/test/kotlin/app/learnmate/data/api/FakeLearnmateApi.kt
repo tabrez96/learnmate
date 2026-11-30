@@ -207,6 +207,14 @@ class FakeLearnmateApi : LearnmateApi {
 
     /** When set, [createSubject] answers with the subject set at call time, but only once the gate completes. */
     var createSubjectGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** When set, these calls wait for the gate before they answer or fail. */
+    var putFamilyGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** When set, [family] answers with the family as it was at call time, but only once the gate completes. */
+    var getFamilyGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var putFallbackGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var fallbackCodeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var exams = listOf(examDto())
     var exam = examDto()
     var figureBytes = byteArrayOf(1, 2, 3)
@@ -389,16 +397,20 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun family(): FamilyDto {
         hit("family")
-        return family
+        val snapshot = family
+        getFamilyGate?.await()
+        return snapshot
     }
 
     override suspend fun putFamily(body: FamilyRequestDto): FamilyDto {
+        putFamilyGate?.await()
         hit("putFamily")
         bodies += body
         return family
     }
 
     override suspend fun putFallback(body: FallbackRequestDto) {
+        putFallbackGate?.await()
         hit("putFallback")
         bodies += body
     }
@@ -406,6 +418,15 @@ class FakeLearnmateApi : LearnmateApi {
     override suspend fun telegramCode(): TelegramCodeDto {
         hit("telegramCode")
         return TelegramCodeDto(telegramCodeValue)
+    }
+
+    override suspend fun telegramTest() {
+        hit("telegramTest")
+    }
+
+    override suspend fun fallbackCode() {
+        fallbackCodeGate?.await()
+        hit("fallbackCode")
     }
 
     override suspend fun subjects(): List<SubjectDto> {

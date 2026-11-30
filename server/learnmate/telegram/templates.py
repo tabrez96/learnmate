@@ -43,6 +43,20 @@ NOT_LINKED = "This chat isn't connected to Learnmate."
 NEW_PIN_UNAVAILABLE = "New PIN isn't available right now."
 NEW_PIN_SENT = "New PIN sent."
 
+
+def telegram_test(child: str) -> OutMessage:
+    return OutMessage(
+        f"Test message from Learnmate. Grades and alerts for {child} arrive here."
+    )
+
+
+def fallback_code(code: str) -> OutMessage:
+    return OutMessage(
+        f"Code to change the fallback password: {code}. "
+        "It works once and expires in 10 minutes. If you didn't ask for it, ignore this message."
+    )
+
+
 _TEST_LABELS = {
     "daily": "the daily test",
     "weekly": "the weekly test",

@@ -1,17 +1,21 @@
 """First run and settings: the family row, the fallback password and the Telegram link code."""
 
+import datetime as dt
 import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from learnmate.api.deps import AppSettings, DbSession
 from learnmate.models import Family
 from learnmate.passwords import hash_password, verify_password
+from learnmate.telegram import templates
 
 FAMILY_ID = 1
+FALLBACK_CODE_TTL = dt.timedelta(minutes=10)
+FALLBACK_CODE_MAX_WRONG = 5
 
 router = APIRouter(prefix="/api/v1")
 
@@ -35,11 +39,13 @@ class FamilyOut(BaseModel):
     telegram_connected: bool
     telegram_handle: str | None
     fallback_set: bool
+    fallback_set_at: dt.datetime | None
 
 
 class FallbackIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     current_password: str | None = None
+    telegram_code: str | None = Field(None, pattern=r"^\d{6}$")
 
 
 class TelegramCodeOut(BaseModel):
@@ -57,6 +63,31 @@ def _require_family(db: Session) -> Family:
     return family
 
 
+def _require_telegram(family: Family) -> None:
+    if family.telegram_chat_id is None:
+        raise HTTPException(409, "Telegram is not connected")
+
+
+def _check_code(db: Session, family: Family, code: str, now: dt.datetime) -> None:
+    """Raise 403 unless `code` is the live Telegram code; five wrong tries clear it."""
+    valid = (
+        family.fallback_code_hash is not None
+        and family.fallback_code_expires_at is not None
+        and family.fallback_code_expires_at > now
+        and family.fallback_code_wrong < FALLBACK_CODE_MAX_WRONG
+        and verify_password(code, family.fallback_code_hash)
+    )
+    if valid:
+        return
+    if family.fallback_code_hash is not None:
+        family.fallback_code_wrong += 1
+        if family.fallback_code_wrong >= FALLBACK_CODE_MAX_WRONG:
+            family.fallback_code_hash = None
+            family.fallback_code_expires_at = None
+        db.commit()
+    raise HTTPException(403, "Code is wrong or expired")
+
+
 def _to_out(family: Family) -> FamilyOut:
     return FamilyOut(
         child_name=family.child_name,
@@ -69,6 +100,7 @@ def _to_out(family: Family) -> FamilyOut:
             family.telegram_handle if family.telegram_chat_id is not None else None
         ),
         fallback_set=family.fallback_hash is not None,
+        fallback_set_at=family.fallback_set_at,
     )
 
 
@@ -110,15 +142,49 @@ def put_family(body: FamilyIn, db: DbSession, settings: AppSettings) -> FamilyOu
 
 
 @router.put("/family/fallback", status_code=204)
-def put_fallback(body: FallbackIn, db: DbSession) -> Response:
+def put_fallback(body: FallbackIn, request: Request, db: DbSession) -> Response:
     family = _require_family(db)
-    if family.fallback_hash is not None and not verify_password(
-        body.current_password or "", family.fallback_hash
-    ):
-        raise HTTPException(403, "Current password is wrong")
+    now = request.app.state.clock.now()
+    if family.fallback_hash is not None:
+        if body.telegram_code is not None:
+            _check_code(db, family, body.telegram_code, now)
+        elif not verify_password(body.current_password or "", family.fallback_hash):
+            raise HTTPException(403, "Current password is wrong")
     family.fallback_hash = hash_password(body.password)
+    family.fallback_set_at = now
     family.fallback_wrong = 0
     family.fallback_locked_until = None
+    family.fallback_code_hash = None
+    family.fallback_code_expires_at = None
+    family.fallback_code_wrong = 0
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/family/fallback/code", status_code=204)
+def create_fallback_code(request: Request, db: DbSession) -> Response:
+    from learnmate.telegram.outbox import enqueue  # outbox imports FAMILY_ID from here
+
+    family = _require_family(db)
+    if family.fallback_hash is None:
+        raise HTTPException(409, "Fallback password not set")
+    _require_telegram(family)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    family.fallback_code_hash = hash_password(code)
+    family.fallback_code_expires_at = request.app.state.clock.now() + FALLBACK_CODE_TTL
+    family.fallback_code_wrong = 0
+    enqueue(db, templates.fallback_code(code))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/family/telegram-test", status_code=204)
+def send_telegram_test(db: DbSession) -> Response:
+    from learnmate.telegram.outbox import enqueue  # outbox imports FAMILY_ID from here
+
+    family = _require_family(db)
+    _require_telegram(family)
+    enqueue(db, templates.telegram_test(family.child_name))
     db.commit()
     return Response(status_code=204)
 

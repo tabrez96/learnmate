@@ -13,6 +13,7 @@ data class FamilyDto(
     @SerialName("telegram_connected") val telegramConnected: Boolean,
     @SerialName("fallback_set") val fallbackSet: Boolean,
     @SerialName("telegram_handle") val telegramHandle: String? = null,
+    @SerialName("fallback_set_at") val fallbackSetAt: String? = null,
 )
 
 @Serializable
@@ -28,6 +29,7 @@ data class FamilyRequestDto(
 data class FallbackRequestDto(
     val password: String,
     @SerialName("current_password") val currentPassword: String? = null,
+    @SerialName("telegram_code") val telegramCode: String? = null,
 )
 
 @Serializable

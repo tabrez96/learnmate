@@ -74,6 +74,22 @@ class FamilyRepositoryTest {
         }
 
     @Test
+    fun `setFallbackPassword with a telegram code sends the code and caches the hash`() =
+        runTest {
+            repo.setFallbackPassword("new password", telegramCode = "123456")
+            assertEquals(listOf<Any>(FallbackRequestDto("new password", null, "123456")), api.bodies)
+            assertTrue(cache.verify("new password"))
+        }
+
+    @Test
+    fun `test message and fallback code hit their endpoints`() =
+        runTest {
+            repo.sendTestMessage()
+            repo.sendFallbackCode()
+            assertEquals(listOf("telegramTest", "fallbackCode"), api.calls)
+        }
+
+    @Test
     fun `wrong current password is a 403 and nothing is cached`() =
         runTest {
             api.failures["putFallback"] = httpError(403, """{"detail":"Current password is wrong"}""")
