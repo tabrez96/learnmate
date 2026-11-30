@@ -1,13 +1,16 @@
 package app.learnmate.ui.material
 
 import app.learnmate.data.api.ApiError
+import app.learnmate.data.api.MaterialDto
 import app.learnmate.data.api.SessionRequestDto
 import app.learnmate.data.family.FamilyRepository
 import app.learnmate.data.materials.MaterialRepository
+import app.learnmate.data.materials.UploadFile
 import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.subjects.SubjectRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,7 @@ import kotlinx.coroutines.withContext
 
 private const val CHAPTERS_LIMIT = 2000
 private const val DEFAULT_QUESTIONS = 10
+private const val POLL_MS = 2_000L
 
 /** Holds the S02 logic; the screen only draws [state] and forwards taps. */
 class TodaysMaterialController(
@@ -41,10 +45,22 @@ class TodaysMaterialController(
                 }
             try {
                 val list = subjects.list()
+                val queued = pendingUploads.toList().also { pendingUploads.clear() }
+                val wanted = queued.firstNotNullOfOrNull { p -> p.subjectId?.takeIf { id -> list.any { it.id == id } } }
                 val current = _state.value.selectedSubjectId
-                val picked = current?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id
-                _state.update { it.copy(loading = false, childName = childName, subjects = list, selectedSubjectId = picked) }
+                val picked = wanted ?: current?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id
+                val restored = queued.firstOrNull()?.chapters
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        childName = childName,
+                        subjects = list,
+                        selectedSubjectId = picked,
+                        chaptersText = restored?.take(CHAPTERS_LIMIT) ?: it.chaptersText,
+                    )
+                }
                 if (picked != null) loadMaterials(picked)
+                queued.forEach { upload(it.files, it.subjectId, it.chapters) }
             } catch (_: ApiError) {
                 _state.update { it.copy(loading = false, loadFailed = true, childName = childName) }
             }
@@ -56,7 +72,12 @@ class TodaysMaterialController(
         _state.update {
             it.copy(
                 selectedSubjectId = id,
-                checkedMaterialIds = emptySet(),
+                // Uploads that turned ready while another subject was picked start ticked.
+                checkedMaterialIds =
+                    it.uploads
+                        .filter { u -> u.ready && u.subjectId == id }
+                        .mapNotNull { u -> u.material?.id }
+                        .toSet(),
                 materials = emptyList(),
                 materialsFailed = false,
                 alert = null,
@@ -75,7 +96,10 @@ class TodaysMaterialController(
                 val list = materials.list(id)
                 _state.update {
                     if (request == materialsRequest && it.selectedSubjectId == id) {
-                        it.copy(materials = list, materialsLoading = false)
+                        // Uploads that turned ready while this request was out may be missing from it.
+                        val readyIds = it.uploads.filter { u -> u.ready && u.subjectId == id }.mapNotNull { u -> u.material }
+                        val kept = readyIds.reversed() + list.filterNot { m -> readyIds.any { r -> r.id == m.id } }
+                        it.copy(materials = kept, materialsLoading = false)
                     } else {
                         it
                     }
@@ -103,8 +127,108 @@ class TodaysMaterialController(
         }
     }
 
-    /** Kept for the upload step; not sent anywhere yet. */
     fun setChapters(text: String) = _state.update { it.copy(chaptersText = text.take(CHAPTERS_LIMIT)) }
+
+    private var uploadKey = 0L
+
+    private class PendingUpload(
+        val files: List<UploadFile>,
+        val subjectId: Long?,
+        val chapters: String?,
+    )
+
+    private val pendingUploads = mutableListOf<PendingUpload>()
+
+    /**
+     * Sends each file on its own, with the chapters text as it is now.
+     * [subjectId] and [chapters] carry the context saved when the picker opened (it may have been recreated since);
+     * without them the picked subject and current text are used. Before the subjects load, the files are queued.
+     */
+    fun upload(
+        files: List<UploadFile>,
+        subjectId: Long? = null,
+        chapters: String? = null,
+    ) {
+        if (files.isEmpty()) return
+        val s = _state.value
+        if (s.subjects.isEmpty()) {
+            if (subjectId != null) pendingUploads += PendingUpload(files, subjectId, chapters)
+            return
+        }
+        val target = subjectId?.takeIf { id -> s.subjects.any { it.id == id } } ?: s.selectedSubjectId ?: return
+        start(files, target, chapters ?: s.chaptersText)
+    }
+
+    fun showError(message: String) = _state.update { it.copy(alert = S02Alert.Failed(message)) }
+
+    private fun start(
+        files: List<UploadFile>,
+        subjectId: Long,
+        chapters: String,
+    ) {
+        for (file in files) {
+            val row = UploadRow(++uploadKey, subjectId, file.name, file.mimeType)
+            _state.update { it.copy(uploads = it.uploads + row, alert = null) }
+            scope.launch { send(row.key, subjectId, file, chapters) }
+        }
+    }
+
+    private fun setRow(
+        key: Long,
+        change: (UploadRow) -> UploadRow,
+    ) = _state.update { s -> s.copy(uploads = s.uploads.map { if (it.key == key) change(it) else it }) }
+
+    private fun dropRow(key: Long) = _state.update { s -> s.copy(uploads = s.uploads.filterNot { it.key == key }) }
+
+    private suspend fun send(
+        key: Long,
+        subjectId: Long,
+        file: UploadFile,
+        chapters: String,
+    ) {
+        var m =
+            try {
+                materials.upload(subjectId, listOf(file), chapters = chapters)
+            } catch (e: ApiError.BudgetReached) {
+                _state.update { s -> s.copy(uploads = s.uploads.filterNot { it.key == key }, alert = S02Alert.Budget(e.detail)) }
+                return
+            } catch (_: ApiError.Network) {
+                setRow(key) { it.copy(rejected = "Couldn't upload. Check the connection and try again.") }
+                return
+            } catch (e: ApiError) {
+                setRow(key) { it.copy(rejected = e.message ?: "Couldn't upload this file.") }
+                return
+            }
+        setRow(key) { it.copy(material = m) }
+        while (m.status == "reading") {
+            delay(POLL_MS)
+            m =
+                try {
+                    materials.get(m.id)
+                } catch (_: ApiError.NotFound) {
+                    dropRow(key)
+                    return
+                } catch (_: ApiError) {
+                    continue // a dropped poll just waits for the next one
+                }
+            setRow(key) { it.copy(material = m) }
+        }
+        if (m.status == "ready") onReady(m)
+    }
+
+    private fun onReady(m: MaterialDto) =
+        _state.update { s ->
+            val counted = s.subjects.map { if (it.id == m.subjectId) it.copy(materialCount = it.materialCount + 1) else it }
+            if (m.subjectId == s.selectedSubjectId) {
+                s.copy(
+                    subjects = counted,
+                    materials = listOf(m) + s.materials.filterNot { it.id == m.id },
+                    checkedMaterialIds = s.checkedMaterialIds + m.id,
+                )
+            } else {
+                s.copy(subjects = counted)
+            }
+        }
 
     private var addSubjectInteraction = 0L
 

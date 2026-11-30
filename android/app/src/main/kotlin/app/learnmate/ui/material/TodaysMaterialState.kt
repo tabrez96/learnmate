@@ -15,6 +15,7 @@ data class TodaysMaterialUiState(
     val materialsFailed: Boolean = false,
     val checkedMaterialIds: Set<Long> = emptySet(),
     val chaptersText: String = "",
+    val uploads: List<UploadRow> = emptyList(),
     val addSubjectOpen: Boolean = false,
     val addSubjectName: String = "",
     val addSubjectError: String? = null,
@@ -22,6 +23,22 @@ data class TodaysMaterialUiState(
     val continuing: Boolean = false,
     val alert: S02Alert? = null,
 )
+
+/** One picked file on S02, from sending until the server has read it (or not). */
+data class UploadRow(
+    /** Local and increasing; the row keeps it after the server answers. */
+    val key: Long,
+    val subjectId: Long,
+    val fileName: String,
+    val mimeType: String,
+    /** Null while the file is being sent. */
+    val material: MaterialDto? = null,
+    /** The server refused the file (413/415/422) or the network failed; shown as is. */
+    val rejected: String? = null,
+)
+
+val UploadRow.failed get() = rejected != null || material?.status == "failed"
+val UploadRow.ready get() = material?.status == "ready"
 
 sealed interface S02Alert {
     /** Warning tone, titled "AI budget reached". */
@@ -37,6 +54,8 @@ sealed interface S02Alert {
 
 val TodaysMaterialUiState.selectedSubject: SubjectDto?
     get() = subjects.firstOrNull { it.id == selectedSubjectId }
+
+val TodaysMaterialUiState.visibleUploads get() = uploads.filter { it.subjectId == selectedSubjectId }
 
 /** Ticked material that can be studied now. */
 val TodaysMaterialUiState.checkedReadyIds: List<Long>

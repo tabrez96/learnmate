@@ -1,6 +1,12 @@
 package app.learnmate.ui.material
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,25 +28,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import app.learnmate.AppContainer
 import app.learnmate.data.api.MaterialDto
+import app.learnmate.data.materials.uploadFile
 import app.learnmate.data.settings.Appearance
+import app.learnmate.domain.WORD_MIME
+import app.learnmate.domain.couldntReadFix
 import app.learnmate.domain.fileTypeBadge
 import app.learnmate.domain.gradeOf
 import app.learnmate.domain.materialMeta
 import app.learnmate.domain.parseServerInstant
 import app.learnmate.domain.subjectEmoji
+import app.learnmate.domain.uploadMeta
+import app.learnmate.domain.uploadProgress
+import app.learnmate.domain.uploadProgressText
 import app.learnmate.ui.components.AlertTone
 import app.learnmate.ui.components.ChipTone
 import app.learnmate.ui.components.GhostButton
@@ -45,6 +67,7 @@ import app.learnmate.ui.components.LearnmateAlert
 import app.learnmate.ui.components.LearnmateCard
 import app.learnmate.ui.components.LearnmateChip
 import app.learnmate.ui.components.LearnmateDialogHost
+import app.learnmate.ui.components.LearnmateProgressBar
 import app.learnmate.ui.components.LearnmateTopBar
 import app.learnmate.ui.components.LibraryRow
 import app.learnmate.ui.components.NewSubjectTile
@@ -55,14 +78,19 @@ import app.learnmate.ui.components.SubjectTile
 import app.learnmate.ui.components.SubjectTileGroup
 import app.learnmate.ui.components.ThemeSwitch
 import app.learnmate.ui.components.learnmateFieldColors
+import app.learnmate.ui.components.optionSurface
 import app.learnmate.ui.home.gradeChip
 import app.learnmate.ui.theme.LearnmateShapes
 import app.learnmate.ui.theme.LearnmateSpacing
 import app.learnmate.ui.theme.LearnmateTheme
 import app.learnmate.ui.theme.pageBackground
 import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
+private val PhotoStamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 private const val SERVER_ERROR = "Couldn't reach the server. Check the connection and try again."
 private const val MATERIAL_ERROR = "Couldn't load the material. Check the connection and try again."
 
@@ -76,6 +104,8 @@ fun TodaysMaterialScreen(
     onSelectSubject: (Long) -> Unit,
     onToggleMaterial: (Long) -> Unit,
     onChaptersChange: (String) -> Unit,
+    onTakePhoto: () -> Unit,
+    onChooseFiles: () -> Unit,
     onAddSubject: () -> Unit,
     onAddSubjectNameChange: (String) -> Unit,
     onSaveSubject: () -> Unit,
@@ -104,7 +134,7 @@ fun TodaysMaterialScreen(
                     verticalArrangement = Arrangement.spacedBy(LearnmateSpacing.blockGap),
                 ) {
                     Header(state)
-                    Body(state, now, onSelectSubject, onToggleMaterial, onChaptersChange, onAddSubject, onRetry)
+                    Body(state, now, onSelectSubject, onToggleMaterial, onChaptersChange, onTakePhoto, onChooseFiles, onAddSubject, onRetry)
                     state.alert?.let { Alert(it) }
                     Footer(state, onContinue)
                 }
@@ -144,6 +174,8 @@ private fun Body(
     onSelectSubject: (Long) -> Unit,
     onToggleMaterial: (Long) -> Unit,
     onChaptersChange: (String) -> Unit,
+    onTakePhoto: () -> Unit,
+    onChooseFiles: () -> Unit,
     onAddSubject: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -173,7 +205,7 @@ private fun Body(
     val subject = state.selectedSubject ?: return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         MaterialCard(state, subject.name, now, onToggleMaterial, onRetry, Modifier.weight(1f))
-        AddMaterialCard(state, subject.name, onChaptersChange, Modifier.weight(1f))
+        AddMaterialCard(state, subject.name, onChaptersChange, onTakePhoto, onChooseFiles, Modifier.weight(1f))
     }
 }
 
@@ -247,17 +279,22 @@ private fun AddMaterialCard(
     state: TodaysMaterialUiState,
     subjectName: String,
     onChaptersChange: (String) -> Unit,
+    onTakePhoto: () -> Unit,
+    onChooseFiles: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = LearnmateTheme.colors
+    var menuOpen by remember { mutableStateOf(false) }
     LearnmateCard(modifier) {
         CardTitle("Add new $subjectName material")
-        // Upload and the Classroom link are drawn only; a later change wires them.
+        // The Classroom link is drawn only; a later change wires it.
         Column(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 90.dp)
                 .clip(LearnmateShapes.tile)
+                .clickable(role = Role.Button, onClickLabel = "Add files") { menuOpen = true }
+                .testTag("upload-area")
                 .border(1.5.dp, colors.blue.copy(alpha = 0.4f), LearnmateShapes.tile)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -275,6 +312,38 @@ private fun AddMaterialCard(
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
             )
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Take a photo") },
+                    onClick = {
+                        menuOpen = false
+                        onTakePhoto()
+                    },
+                    modifier = Modifier.testTag("take-photo"),
+                )
+                DropdownMenuItem(
+                    text = { Text("Choose files") },
+                    onClick = {
+                        menuOpen = false
+                        onChooseFiles()
+                    },
+                    modifier = Modifier.testTag("choose-files"),
+                )
+            }
+        }
+        state.visibleUploads.forEach { row ->
+            UploadRowView(row, subjectName)
+            if (row.failed) {
+                val fix =
+                    row.rejected ?: couldntReadFix(
+                        row.material
+                            ?.fileTypes
+                            .orEmpty()
+                            .ifEmpty { listOf(row.mimeType) },
+                        row.material?.error,
+                    )
+                LearnmateAlert(fix, AlertTone.Error, Modifier.fillMaxWidth())
+            }
         }
         FieldLabel("Google Classroom link")
         OutlinedTextField(
@@ -296,6 +365,62 @@ private fun AddMaterialCard(
             shape = LearnmateShapes.input,
             colors = learnmateFieldColors(),
         )
+    }
+}
+
+@Composable
+private fun UploadRowView(
+    row: UploadRow,
+    subjectName: String,
+) {
+    val colors = LearnmateTheme.colors
+    val m = row.material
+    val reading = row.rejected == null && (m == null || m.status == "reading")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .optionSurface(LearnmateShapes.button, colors.card, false, colors.blue, colors.line)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("upload-row-${row.key}"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            fileTypeBadge("upload", listOf(row.mimeType)),
+            Modifier
+                .width(44.dp)
+                .background(colors.blueTint, RoundedCornerShape(8.dp))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            color = colors.blueText,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                row.fileName,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            when {
+                !reading -> Text(uploadMeta(subjectName, row.mimeType), color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
+                m == null -> {
+                    Text("Uploading...", color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
+                    LearnmateProgressBar(0f, Modifier.padding(top = 6.dp))
+                }
+                else -> {
+                    Text(uploadProgressText(m.pagesRead, m.pagesTotal), color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
+                    LearnmateProgressBar(uploadProgress(m.pagesRead, m.pagesTotal), Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+        when {
+            row.failed -> LearnmateChip("Couldn't read", ChipTone.Bad)
+            row.ready -> LearnmateChip("Ready", ChipTone.Ok)
+            else -> LearnmateChip("Reading...", ChipTone.Blue)
+        }
     }
 }
 
@@ -369,6 +494,13 @@ fun TodaysMaterialRoute(
     onContinue: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    // Saved when a picker opens: the activity may be recreated before the result comes back.
+    var pendingSubject by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingChapters by rememberSaveable { mutableStateOf<String?>(null) }
     val controller =
         remember {
             TodaysMaterialController(
@@ -380,6 +512,15 @@ fun TodaysMaterialRoute(
             )
         }
     LaunchedEffect(controller) { controller.load() }
+    val pickFiles =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            controller.upload(uris.map { resolver.uploadFile(it) }, pendingSubject, pendingChapters)
+        }
+    val takePhoto =
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+            val uri = photoUri
+            if (saved && uri != null) controller.upload(listOf(resolver.uploadFile(uri)), pendingSubject, pendingChapters)
+        }
     val state by controller.state.collectAsState()
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()
@@ -392,6 +533,24 @@ fun TodaysMaterialRoute(
         onSelectSubject = controller::selectSubject,
         onToggleMaterial = controller::toggleMaterial,
         onChaptersChange = controller::setChapters,
+        onTakePhoto = {
+            val dir = File(context.cacheDir, "uploads").apply { mkdirs() }
+            val file = File(dir, "photo-${PhotoStamp.format(LocalDateTime.now())}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.uploads", file)
+            photoUri = uri
+            pendingSubject = state.selectedSubjectId
+            pendingChapters = state.chaptersText
+            try {
+                takePhoto.launch(uri)
+            } catch (_: ActivityNotFoundException) {
+                controller.showError("No camera app found. Use Choose files instead.")
+            }
+        },
+        onChooseFiles = {
+            pendingSubject = state.selectedSubjectId
+            pendingChapters = state.chaptersText
+            pickFiles.launch(arrayOf("image/*", "application/pdf", WORD_MIME))
+        },
         onAddSubject = controller::openAddSubject,
         onAddSubjectNameChange = controller::setAddSubjectName,
         onSaveSubject = controller::saveSubject,

@@ -6,17 +6,18 @@ import app.learnmate.data.api.MaterialDto
 import app.learnmate.data.api.apiCall
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/**
- * One file picked for upload. The caller holds all the bytes in memory, so the upload screen must stream large
- * files instead of using this class as it is.
- */
+/** One file picked for upload; [body] is streamed when the request is sent. */
 class UploadFile(
     val name: String,
     val mimeType: String,
-    val bytes: ByteArray,
-)
+    val body: RequestBody,
+) {
+    constructor(name: String, mimeType: String, bytes: ByteArray) :
+        this(name, mimeType, bytes.toRequestBody(mimeType.toMediaType()))
+}
 
 class MaterialRepository(
     private val api: LearnmateApi,
@@ -29,7 +30,7 @@ class MaterialRepository(
     ): MaterialDto {
         val parts =
             files.map {
-                MultipartBody.Part.createFormData("files", it.name, it.bytes.toRequestBody(it.mimeType.toMediaType()))
+                MultipartBody.Part.createFormData("files", it.name, it.body)
             }
 
         fun text(value: String?) = value?.takeIf { it.isNotBlank() }?.toRequestBody("text/plain".toMediaType())

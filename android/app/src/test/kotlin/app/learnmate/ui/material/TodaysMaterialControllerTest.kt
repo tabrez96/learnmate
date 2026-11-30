@@ -12,6 +12,7 @@ import app.learnmate.data.api.materialDto
 import app.learnmate.data.db.LearnmateDatabase
 import app.learnmate.data.family.FamilyRepository
 import app.learnmate.data.materials.MaterialRepository
+import app.learnmate.data.materials.UploadFile
 import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.settings.FallbackPasswordCache
 import app.learnmate.data.subjects.SubjectRepository
@@ -21,9 +22,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -427,5 +430,275 @@ class TodaysMaterialControllerTest {
             assertEquals("", c.state.value.addSubjectName)
             c.setChapters("x".repeat(2500))
             assertEquals(2000, c.state.value.chaptersText.length)
+        }
+
+    private fun file(name: String = "a.jpg") = UploadFile(name, "image/jpeg", byteArrayOf(1, 2, 3))
+
+    private fun upload(
+        status: String,
+        read: Int = 0,
+        error: String? = null,
+    ) = materialDto(31, status).copy(subjectId = 1, pagesRead = read, pagesTotal = 4, error = error)
+
+    @Test
+    fun `upload sends the chapters text to the picked subject`() =
+        runTest {
+            api.material = upload("ready")
+            val c = loaded()
+            c.setChapters("Chapter 4")
+            c.upload(listOf(file()))
+            runCurrent()
+            assertEquals(listOf<String?>("Chapter 4"), api.uploadChapters)
+            assertEquals(1, api.calls.count { it == "uploadMaterial" })
+        }
+
+    @Test
+    fun `upload polls every two seconds until ready`() =
+        runTest {
+            api.material = upload("reading")
+            api.materialPolls += upload("reading", 2)
+            api.materialPolls += upload("ready", 4)
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            assertEquals(0, api.calls.count { it == "material" })
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(1, api.calls.count { it == "material" })
+            assertEquals(
+                2,
+                c.state.value.uploads
+                    .single()
+                    .material!!
+                    .pagesRead,
+            )
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(2, api.calls.count { it == "material" })
+            assertTrue(
+                c.state.value.uploads
+                    .single()
+                    .ready,
+            )
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(2, api.calls.count { it == "material" })
+        }
+
+    @Test
+    fun `ready upload is listed first under the subject and ticked`() =
+        runTest {
+            api.material = upload("ready", 4)
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            val s = c.state.value
+            assertEquals(31L, s.materials.first().id)
+            assertTrue(31L in s.checkedMaterialIds)
+            assertTrue(s.canContinue)
+            assertEquals(4, s.subjects.first { it.id == 1L }.materialCount)
+        }
+
+    @Test
+    fun `failed upload stops polling and keeps the server error`() =
+        runTest {
+            api.material = upload("reading")
+            api.materialPolls += upload("failed", error = "No text was found in this material.")
+            val c = loaded()
+            c.upload(listOf(file()))
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(
+                c.state.value.uploads
+                    .single()
+                    .failed,
+            )
+            assertEquals(
+                "No text was found in this material.",
+                c.state.value.uploads
+                    .single()
+                    .material!!
+                    .error,
+            )
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(1, api.calls.count { it == "material" })
+        }
+
+    @Test
+    fun `polling stops when the screen's scope is cancelled`() =
+        runTest {
+            api.material = upload("reading")
+            val screen = CoroutineScope(coroutineContext + Job())
+            val c = controller(screen)
+            c.load()
+            runCurrent()
+            c.upload(listOf(file()))
+            runCurrent()
+            screen.cancel()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(0, api.calls.count { it == "material" })
+        }
+
+    @Test
+    fun `a dropped poll waits for the next one and a 404 removes the row`() =
+        runTest {
+            api.material = upload("reading")
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            api.failures["material"] = httpError(500, "{}")
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(1, c.state.value.uploads.size)
+            api.failures["material"] = httpError(404, """{"detail":"Not found"}""")
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(
+                c.state.value.uploads
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `budget reached on upload shows the server message and drops the row`() =
+        runTest {
+            api.failures["uploadMaterial"] = httpError(409, BUDGET_BODY)
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            assertEquals(S02Alert.Budget("Monthly AI budget reached"), c.state.value.alert)
+            assertTrue(
+                c.state.value.uploads
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `rejected file shows the server detail and a lost connection says so`() =
+        runTest {
+            api.failures["uploadMaterial"] = httpError(415, """{"detail":"notes.txt isn't a photo, PDF or Word file"}""")
+            val c = loaded()
+            c.upload(listOf(file("notes.txt")))
+            runCurrent()
+            assertEquals(
+                "notes.txt isn't a photo, PDF or Word file",
+                c.state.value.uploads
+                    .single()
+                    .rejected,
+            )
+            api.failures["uploadMaterial"] = java.io.IOException("down")
+            c.upload(listOf(file()))
+            runCurrent()
+            assertEquals(
+                "Couldn't upload. Check the connection and try again.",
+                c.state.value.uploads
+                    .last()
+                    .rejected,
+            )
+        }
+
+    @Test
+    fun `several files make one row and one request each`() =
+        runTest {
+            api.material = upload("ready")
+            val c = loaded()
+            c.upload(listOf(file("a.jpg"), file("b.jpg")))
+            runCurrent()
+            assertEquals(2, c.state.value.uploads.size)
+            assertEquals(2, api.calls.count { it == "uploadMaterial" })
+            c.upload(emptyList())
+            assertEquals(2, c.state.value.uploads.size)
+        }
+
+    @Test
+    fun `ready upload of another subject does not touch the current selection`() =
+        runTest {
+            api.material = upload("reading")
+            api.materialPolls += upload("ready", 4)
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            c.selectSubject(2)
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(
+                c.state.value.checkedMaterialIds
+                    .isEmpty(),
+            )
+            assertEquals(
+                listOf(21L),
+                c.state.value.materials
+                    .map { it.id },
+            )
+            assertEquals(
+                4,
+                c.state.value.subjects
+                    .first { it.id == 1L }
+                    .materialCount,
+            )
+            assertTrue(
+                c.state.value.visibleUploads
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `upload that became ready on another subject is ticked when its subject is picked again`() =
+        runTest {
+            api.material = upload("reading")
+            api.materialPolls += upload("ready", 4)
+            val c = loaded()
+            c.upload(listOf(file()))
+            runCurrent()
+            c.selectSubject(2)
+            advanceTimeBy(2_000)
+            runCurrent()
+            c.selectSubject(1)
+            runCurrent()
+            assertTrue(31L in c.state.value.checkedMaterialIds)
+            assertTrue(c.state.value.canContinue)
+        }
+
+    @Test
+    fun `a late materials list does not drop an upload that became ready meanwhile`() =
+        runTest {
+            api.material = upload("ready", 4)
+            val c = loaded()
+            val gate = CompletableDeferred<Unit>()
+            api.materialGates[1] = gate
+            c.load()
+            c.upload(listOf(file()))
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            val s = c.state.value
+            assertEquals(31L, s.materials.first().id)
+            assertEquals(1, s.materials.count { it.id == 31L })
+            assertTrue(31L in s.checkedMaterialIds)
+        }
+
+    @Test
+    fun `files picked before the subjects load are queued with their subject and chapters`() =
+        runTest {
+            api.material = upload("ready")
+            val c = controller()
+            c.upload(listOf(file()), 2, "Chapter 9")
+            c.load()
+            runCurrent()
+            val s = c.state.value
+            assertEquals(2L, s.selectedSubjectId)
+            assertEquals("Chapter 9", s.chaptersText)
+            assertEquals(listOf<String?>("Chapter 9"), api.uploadChapters)
+            assertEquals(1, api.calls.count { it == "uploadMaterial" })
+        }
+
+    @Test
+    fun `showError shows a failed alert`() =
+        runTest {
+            val c = loaded()
+            c.showError("No camera app found. Use Choose files instead.")
+            assertEquals(S02Alert.Failed("No camera app found. Use Choose files instead."), c.state.value.alert)
         }
 }

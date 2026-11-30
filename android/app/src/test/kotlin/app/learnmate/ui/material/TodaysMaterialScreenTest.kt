@@ -1,8 +1,10 @@
 package app.learnmate.ui.material
 
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import app.learnmate.domain.PHOTO_FIX
 import app.learnmate.ui.theme.LearnmateTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -27,6 +30,7 @@ class TodaysMaterialScreenTest {
     private val selected = mutableListOf<Long>()
     private var continues = 0
     private var newSubjects = 0
+    private var chooseFiles = 0
 
     private fun show(state: TodaysMaterialUiState) {
         compose.setContent {
@@ -40,6 +44,8 @@ class TodaysMaterialScreenTest {
                     { selected += it },
                     { toggled += it },
                     {},
+                    {},
+                    { chooseFiles++ },
                     { newSubjects++ },
                     {},
                     {},
@@ -131,5 +137,28 @@ class TodaysMaterialScreenTest {
         show(loadedState(listOf(base[0].copy(status = "reading"), base[1].copy(status = "failed")), emptySet()))
         compose.onNodeWithText("Reading...").assertExists()
         compose.onNodeWithText("Couldn't read").assertExists()
+    }
+
+    @Test
+    fun `tapping the upload area offers photo and files`() {
+        show(loadedState())
+        compose.onNodeWithTag("upload-area").performClick()
+        compose.onNodeWithText("Take a photo").assertExists()
+        compose.onNodeWithText("Choose files").performClick()
+        assertEquals(1, chooseFiles)
+    }
+
+    @Test
+    fun `reading row shows page progress`() {
+        show(loadedState().copy(uploads = listOf(readingUpload())))
+        compose.onNodeWithText("Reading... 2 of 4 pages").assertExists()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertExists()
+    }
+
+    @Test
+    fun `failed photo row shows the fix`() {
+        show(loadedState().copy(uploads = listOf(failedUpload())))
+        compose.onNodeWithText("Couldn't read").assertExists()
+        compose.onNodeWithText(PHOTO_FIX).assertExists()
     }
 }

@@ -32,11 +32,12 @@ class TodaysMaterialScreenshotTest {
         s: TodaysMaterialUiState,
         dark: Boolean,
     ) = LearnmateTheme(darkTheme = dark) {
-        TodaysMaterialScreen(s, dark, NOW, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        TodaysMaterialScreen(s, dark, NOW, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     private val main = loadedState()
     private val empty = loadedState(materials = emptyList(), checked = emptySet())
+    private val failedState = loadedState(checked = emptySet()).copy(uploads = listOf(failedUpload()))
     private val none = TodaysMaterialUiState(loading = false, childName = "Omar")
     private val budget = main.copy(alert = S02Alert.Budget("Monthly AI budget reached. New lessons start again next month."))
 
@@ -66,6 +67,20 @@ class TodaysMaterialScreenshotTest {
     @Test
     @Config(qualifiers = "w1280dp-h1000dp-mdpi")
     fun budgetAlertDark() = snap("budgetAlertDark", budget, dark = true)
+
+    @Test
+    fun uploadReadingLight() = snap("uploadReadingLight", main.copy(uploads = listOf(readingUpload())))
+
+    @Test
+    fun uploadReadingDark() = snap("uploadReadingDark", main.copy(uploads = listOf(readingUpload())), dark = true)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun uploadFailedLight() = snap("uploadFailedLight", failedState)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun uploadFailedDark() = snap("uploadFailedDark", failedState, dark = true)
 
     @Test
     fun addSubjectDialogLight() = snap("addSubjectDialogLight", main.copy(addSubjectOpen = true, addSubjectName = "Art"))

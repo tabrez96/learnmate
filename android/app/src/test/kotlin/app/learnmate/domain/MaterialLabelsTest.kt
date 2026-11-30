@@ -69,4 +69,33 @@ class MaterialLabelsTest {
         assertEquals("🔬", subjectEmoji("flask"))
         assertEquals("📘", subjectEmoji("book"))
     }
+
+    @Test
+    fun `upload progress text and fraction`() {
+        assertEquals("Reading... 2 of 4 pages", uploadProgressText(2, 4))
+        assertEquals("Reading... 0 of 1 page", uploadProgressText(0, 1))
+        assertEquals("Reading...", uploadProgressText(0, null))
+        assertEquals(0.5f, uploadProgress(2, 4))
+        assertEquals(0f, uploadProgress(2, null))
+        assertEquals(0f, uploadProgress(2, 0))
+        assertEquals(1f, uploadProgress(5, 4))
+    }
+
+    @Test
+    fun `finished upload meta names the kind of file`() {
+        assertEquals("Science notes photo", uploadMeta("Science", "image/jpeg"))
+        assertEquals("Science PDF", uploadMeta("Science", "application/pdf"))
+        assertEquals("Science Word document", uploadMeta("Science", word))
+        assertEquals("Science file", uploadMeta("Science", "text/plain"))
+    }
+
+    @Test
+    fun `couldnt read fix is the photo text only for unreadable images`() {
+        val noText = "No text was found in this material."
+        assertEquals(PHOTO_FIX, couldntReadFix(listOf("image/jpeg"), null))
+        assertEquals(PHOTO_FIX, couldntReadFix(listOf("image/jpeg"), noText))
+        assertEquals("AI is down. Try later.", couldntReadFix(listOf("image/jpeg"), "AI is down. Try later."))
+        assertEquals("Save it again and upload it.", couldntReadFix(listOf("application/pdf"), "Save it again and upload it."))
+        assertEquals("Couldn't read this file. Save it again and upload it.", couldntReadFix(listOf("application/pdf"), null))
+    }
 }
