@@ -1,5 +1,6 @@
 package app.learnmate.ui.material
 
+import app.learnmate.data.api.ChapterDto
 import app.learnmate.data.api.GradeDto
 import app.learnmate.data.api.LastResultDto
 import app.learnmate.data.api.MaterialDto
@@ -78,3 +79,39 @@ fun loadedState(
     checkedMaterialIds = checked,
     chaptersText = "Chapter 4: Photosynthesis",
 )
+
+fun mathsMaterials() =
+    listOf(
+        MaterialDto(
+            21,
+            2,
+            "Maths worksheet: Fractions and decimals",
+            "upload",
+            "ready",
+            pagesTotal = 2,
+            fileTypes = listOf(PDF),
+            createdAt = "2026-11-08T09:00:00",
+            chapters =
+                listOf(
+                    ChapterDto(201, "Fractions", 1, LastResultDto(78, "C", "2026-11-08T10:00:00")),
+                    ChapterDto(202, "Decimals", 2, LastResultDto(81, "B", "2026-11-08T10:00:00")),
+                ),
+        ),
+        MaterialDto(
+            22,
+            2,
+            "Maths textbook, chapters 1-3",
+            "upload",
+            "ready",
+            pagesTotal = 30,
+            fileTypes = listOf(PDF),
+            createdAt = "2026-10-20T09:00:00",
+            chapters =
+                listOf(
+                    ChapterDto(203, "Integers", 1, LastResultDto(92, "A", "2026-10-27T10:00:00")),
+                    ChapterDto(204, "Ratio and proportion", 2),
+                ),
+        ),
+    )
+
+fun mathsState(mode: S02Mode) = loadedState(materials = mathsMaterials(), checked = emptySet()).copy(selectedSubjectId = 2, mode = mode)

@@ -98,4 +98,21 @@ class MaterialLabelsTest {
         assertEquals("Save it again and upload it.", couldntReadFix(listOf("application/pdf"), "Save it again and upload it."))
         assertEquals("Couldn't read this file. Save it again and upload it.", couldntReadFix(listOf("application/pdf"), null))
     }
+
+    @Test
+    fun `last studied ranges`() {
+        assertEquals("today", lastStudied(at(0), now))
+        assertEquals("yesterday", lastStudied(at(1), now))
+        assertEquals("9 days ago", lastStudied(at(9), now))
+        assertEquals("3 weeks ago", lastStudied(at(21), now))
+        assertEquals("2 months ago", lastStudied(at(75), now))
+    }
+
+    @Test
+    fun `join names forms`() {
+        assertEquals("", joinNames(emptyList()))
+        assertEquals("A", joinNames(listOf("A")))
+        assertEquals("A and B", joinNames(listOf("A", "B")))
+        assertEquals("A, B and C", joinNames(listOf("A", "B", "C")))
+    }
 }

@@ -701,4 +701,96 @@ class TodaysMaterialControllerTest {
             c.showError("No camera app found. Use Choose files instead.")
             assertEquals(S02Alert.Failed("No camera app found. Use Choose files instead."), c.state.value.alert)
         }
+
+    private fun TestScope.mathsLoaded(): TodaysMaterialController {
+        api.materialsBySubject[2] = mathsMaterials()
+        val c = loaded()
+        c.selectSubject(2)
+        runCurrent()
+        return c
+    }
+
+    private suspend fun TestScope.awaitSession(c: TodaysMaterialController) {
+        var done = 0
+        c.continueSession { done++ }
+        runCurrent()
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (done == 0) delay(10) } }
+    }
+
+    @Test
+    fun `test only continue sends chapters and count`() =
+        runTest {
+            val c = mathsLoaded()
+            c.setMode(S02Mode.TestOnly)
+            c.toggleChapter(202)
+            c.toggleChapter(201)
+            c.setQuestionCount(15)
+            awaitSession(c)
+            val request = api.sessionRequests.single()
+            assertEquals("test_only", request.type)
+            assertEquals(2L, request.subjectId)
+            assertEquals(listOf(201L, 202L), request.chapterIds)
+            assertEquals(emptyList<Long>(), request.materialIds)
+            assertEquals(15, request.questionCount)
+        }
+
+    @Test
+    fun `test only default count is 10`() =
+        runTest {
+            val c = mathsLoaded()
+            c.setMode(S02Mode.TestOnly)
+            c.toggleChapter(201)
+            awaitSession(c)
+            assertEquals(10, api.sessionRequests.single().questionCount)
+        }
+
+    @Test
+    fun `recap continue sends one chapter`() =
+        runTest {
+            val c = mathsLoaded()
+            c.setMode(S02Mode.Recap)
+            c.pickRecapChapter(203)
+            c.pickRecapChapter(201)
+            awaitSession(c)
+            val request = api.sessionRequests.single()
+            assertEquals("recap", request.type)
+            assertEquals(listOf(201L), request.chapterIds)
+            assertEquals(emptyList<Long>(), request.materialIds)
+            assertEquals(5, request.questionCount)
+        }
+
+    @Test
+    fun `select subject clears chapter selection`() =
+        runTest {
+            val c = mathsLoaded()
+            c.toggleChapter(201)
+            c.pickRecapChapter(202)
+            assertEquals(setOf(201L), c.state.value.testChapterIds)
+            assertEquals(202L, c.state.value.recapChapterId)
+            c.selectSubject(1)
+            runCurrent()
+            assertEquals(emptySet<Long>(), c.state.value.testChapterIds)
+            assertNull(c.state.value.recapChapterId)
+        }
+
+    @Test
+    fun `toggle chapter ignores unknown id`() =
+        runTest {
+            val c = mathsLoaded()
+            c.toggleChapter(999)
+            c.pickRecapChapter(204)
+            c.pickRecapChapter(999)
+            assertEquals(emptySet<Long>(), c.state.value.testChapterIds)
+            assertNull(c.state.value.recapChapterId)
+        }
+
+    @Test
+    fun `set question count ignores other values`() =
+        runTest {
+            val c = loaded()
+            c.setQuestionCount(7)
+            assertEquals(10, c.state.value.questionCount)
+            c.setQuestionCount(5)
+            assertEquals(5, c.state.value.questionCount)
+        }
 }

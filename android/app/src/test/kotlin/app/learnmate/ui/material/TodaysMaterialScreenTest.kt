@@ -31,6 +31,7 @@ class TodaysMaterialScreenTest {
     private var continues = 0
     private var newSubjects = 0
     private var chooseFiles = 0
+    private val modes = mutableListOf<S02Mode>()
 
     private fun show(state: TodaysMaterialUiState) {
         compose.setContent {
@@ -51,6 +52,10 @@ class TodaysMaterialScreenTest {
                     {},
                     {},
                     { continues++ },
+                    {},
+                    { modes += it },
+                    {},
+                    {},
                     {},
                 )
             }
@@ -160,5 +165,34 @@ class TodaysMaterialScreenTest {
         show(loadedState().copy(uploads = listOf(failedUpload())))
         compose.onNodeWithText("Couldn't read").assertExists()
         compose.onNodeWithText(PHOTO_FIX).assertExists()
+    }
+
+    @Test
+    fun `recap link opens recap`() {
+        show(loadedState())
+        compose.onNodeWithTag("recap-link").performScrollTo().performClick()
+        assertEquals(listOf(S02Mode.Recap), modes)
+    }
+
+    @Test
+    fun `test only segment switches mode`() {
+        show(loadedState())
+        compose.onNodeWithText("Test only").performClick()
+        assertEquals(listOf(S02Mode.TestOnly), modes)
+    }
+
+    @Test
+    fun `empty test only links back to learn`() {
+        show(mathsState(S02Mode.TestOnly).copy(materials = emptyList()))
+        compose.onNodeWithText("Nothing to test in Maths yet").assertExists()
+        compose.onNodeWithTag("back-to-learn").performClick()
+        assertEquals(listOf(S02Mode.Learn), modes)
+    }
+
+    @Test
+    fun `recap shows the suggestion and the picked chapter`() {
+        show(mathsState(S02Mode.Recap).copy(recapChapterId = 201))
+        compose.onNodeWithTag("recap-suggestion").assertExists()
+        compose.onNodeWithTag("continue").assertIsEnabled()
     }
 }
