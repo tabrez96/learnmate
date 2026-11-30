@@ -104,6 +104,25 @@ class LearnmateAppTest {
     }
 
     @org.junit.Test
+    fun settingsSlotIsUsedAndBackPopsIt() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(
+                    StartGraph.Parent,
+                    nav,
+                    parentHome = { _, settings -> GhostButton("Edit", settings) },
+                    settings = { back -> GhostButton("Settings slot", back) },
+                )
+            }
+        }
+        compose.onNodeWithText("Edit").performClick()
+        compose.onNodeWithText("Settings slot").assertIsDisplayed()
+        compose.onNodeWithText("Settings slot").performClick()
+        compose.onNodeWithText("Edit").assertIsDisplayed()
+    }
+
+    @org.junit.Test
     fun opensSessionGraphWithSession() {
         launch(StartGraph.Session)
         compose.onNodeWithText("S04 Session home").assertIsDisplayed()

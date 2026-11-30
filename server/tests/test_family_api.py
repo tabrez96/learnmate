@@ -1,10 +1,17 @@
+import datetime as dt
+import re
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
-from learnmate.models import Family
+from learnmate.clock import FakeClock
+from learnmate.models import Family, Outbox
 from learnmate.passwords import verify_password
 
 SETUP = {"child_name": "Omar", "grade": 7}
+OLD_FALLBACK = "first password"
+NEW_FALLBACK = "second password"
 
 
 def _family(app: FastAPI) -> Family:
@@ -155,3 +162,146 @@ def test_get_family_returns_telegram_handle(client: TestClient, app: FastAPI) ->
     after = client.get("/api/v1/family").json()
     assert after["telegram_connected"] is True
     assert after["telegram_handle"] == "omars_parent"
+
+
+def _connect_telegram(app: FastAPI) -> None:
+    with app.state.session_factory() as db:
+        family = db.get(Family, 1)
+        family.telegram_chat_id = 42
+        db.commit()
+
+
+def _outbox(app: FastAPI) -> list[str]:
+    with app.state.session_factory() as db:
+        return list(db.scalars(select(Outbox.text).order_by(Outbox.id)))
+
+
+def _request_code(client: TestClient, app: FastAPI) -> str:
+    assert client.post("/api/v1/family/fallback/code").status_code == 204
+    match = re.search(r"\b(\d{6})\b", _outbox(app)[-1])
+    assert match
+    return match.group(1)
+
+
+def _ready(client: TestClient, app: FastAPI) -> None:
+    client.put("/api/v1/family", json=SETUP)
+    client.put("/api/v1/family/fallback", json={"password": OLD_FALLBACK})
+    _connect_telegram(app)
+
+
+def _with_code(code: str, new: str = NEW_FALLBACK) -> dict[str, str]:
+    return {"password": new, "telegram_code": code}
+
+
+def test_get_family_reports_fallback_set_at(client: TestClient, app: FastAPI) -> None:
+    app.state.clock = FakeClock(dt.datetime(2026, 11, 2, 8, 30))
+    client.put("/api/v1/family", json=SETUP)
+    assert client.get("/api/v1/family").json()["fallback_set_at"] is None
+    client.put("/api/v1/family/fallback", json={"password": OLD_FALLBACK})
+    body = client.get("/api/v1/family").json()
+    assert body["fallback_set_at"] == "2026-11-02T08:30:00"
+
+
+def test_telegram_test_queues_message(client: TestClient, app: FastAPI) -> None:
+    client.put("/api/v1/family", json=SETUP)
+    _connect_telegram(app)
+    assert client.post("/api/v1/family/telegram-test").status_code == 204
+    texts = _outbox(app)
+    assert len(texts) == 1
+    assert "Test message" in texts[0]
+    assert "Omar" in texts[0]
+
+
+def test_telegram_test_without_telegram_is_409(
+    client: TestClient, app: FastAPI
+) -> None:
+    client.put("/api/v1/family", json=SETUP)
+    assert client.post("/api/v1/family/telegram-test").status_code == 409
+    assert _outbox(app) == []
+
+
+def test_telegram_test_before_setup_is_409(client: TestClient) -> None:
+    assert client.post("/api/v1/family/telegram-test").status_code == 409
+
+
+def test_fallback_code_queues_six_digits(client: TestClient, app: FastAPI) -> None:
+    _ready(client, app)
+    code = _request_code(client, app)
+    family = _family(app)
+    assert family.fallback_code_hash is not None
+    assert family.fallback_code_hash.startswith("$argon2id$")
+    assert code not in family.fallback_code_hash
+
+
+def test_fallback_code_without_telegram_is_409(client: TestClient) -> None:
+    client.put("/api/v1/family", json=SETUP)
+    client.put("/api/v1/family/fallback", json={"password": OLD_FALLBACK})
+    assert client.post("/api/v1/family/fallback/code").status_code == 409
+
+
+def test_fallback_code_without_password_is_409(
+    client: TestClient, app: FastAPI
+) -> None:
+    client.put("/api/v1/family", json=SETUP)
+    _connect_telegram(app)
+    assert client.post("/api/v1/family/fallback/code").status_code == 409
+
+
+def test_change_fallback_with_telegram_code(client: TestClient, app: FastAPI) -> None:
+    app.state.clock = FakeClock(dt.datetime(2026, 11, 2, 8, 30))
+    _ready(client, app)
+    code = _request_code(client, app)
+    app.state.clock.advance(seconds=60)
+    assert (
+        client.put("/api/v1/family/fallback", json=_with_code(code)).status_code == 204
+    )
+    family = _family(app)
+    assert verify_password(NEW_FALLBACK, family.fallback_hash)
+    assert family.fallback_set_at == dt.datetime(2026, 11, 2, 8, 31)
+
+
+def test_fallback_code_is_single_use(client: TestClient, app: FastAPI) -> None:
+    _ready(client, app)
+    code = _request_code(client, app)
+    url = "/api/v1/family/fallback"
+    assert client.put(url, json=_with_code(code)).status_code == 204
+    assert client.put(url, json=_with_code(code, "third password")).status_code == 403
+
+
+def test_fallback_code_expires_after_ten_minutes(
+    client: TestClient, app: FastAPI
+) -> None:
+    app.state.clock = FakeClock(dt.datetime(2026, 11, 2, 8, 30))
+    _ready(client, app)
+    code = _request_code(client, app)
+    app.state.clock.advance(seconds=601)
+    assert (
+        client.put("/api/v1/family/fallback", json=_with_code(code)).status_code == 403
+    )
+
+
+def test_wrong_code_five_times_clears_it(client: TestClient, app: FastAPI) -> None:
+    _ready(client, app)
+    code = _request_code(client, app)
+    wrong = "000000" if code != "000000" else "111111"
+    url = "/api/v1/family/fallback"
+    for _ in range(5):
+        assert client.put(url, json=_with_code(wrong)).status_code == 403
+    assert _family(app).fallback_code_hash is None
+    assert client.put(url, json=_with_code(code)).status_code == 403
+
+
+def test_new_code_replaces_the_old_one(client: TestClient, app: FastAPI) -> None:
+    _ready(client, app)
+    first = _request_code(client, app)
+    second = _request_code(client, app)
+    url = "/api/v1/family/fallback"
+    if first != second:
+        assert client.put(url, json=_with_code(first)).status_code == 403
+    assert client.put(url, json=_with_code(second)).status_code == 204
+
+
+def test_telegram_code_must_be_six_digits(client: TestClient, app: FastAPI) -> None:
+    _ready(client, app)
+    response = client.put("/api/v1/family/fallback", json=_with_code("12345"))
+    assert response.status_code == 422

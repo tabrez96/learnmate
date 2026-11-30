@@ -79,6 +79,15 @@ fun GhostButton(
     enabled: Boolean = true,
 ) = ButtonBase(text, onClick, modifier, enabled, LearnmateSpacing.ghostButtonMinHeight, 16.dp, LearnmateTheme.colors.blue, Modifier)
 
+/** Red text button for destructive actions. */
+@Composable
+fun DangerButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = ButtonBase(text, onClick, modifier, enabled, LearnmateSpacing.ghostButtonMinHeight, 16.dp, LearnmateTheme.colors.redText, Modifier)
+
 /** White button for a [GradientHeroCard]; the hero gradient is the same in both modes, so the text colour is too. */
 @Composable
 fun HeroButton(

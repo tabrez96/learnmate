@@ -1,0 +1,72 @@
+package app.learnmate.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import app.learnmate.data.settings.Appearance
+import app.learnmate.ui.theme.LearnmateTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h1200dp-mdpi")
+class SettingsScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun snap(
+        name: String,
+        state: SettingsUiState = sampleState(),
+        dark: Boolean = false,
+    ) {
+        compose.setContent { Screen(state, dark) }
+        compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name.png")
+    }
+
+    @Composable
+    private fun Screen(
+        state: SettingsUiState,
+        dark: Boolean,
+    ) = LearnmateTheme(darkTheme = dark) {
+        SettingsScreen(
+            state,
+            if (dark) Appearance.Dark else Appearance.Light,
+            dark,
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            SettingsDialogActions(),
+        )
+    }
+
+    @Test
+    fun settingsLight() = snap("settingsLight")
+
+    @Test
+    fun settingsDark() = snap("settingsDark", dark = true)
+
+    @Test
+    fun settingsNotConnectedLight() = snap("settingsNotConnectedLight", sampleState(sampleFamily(telegram = false)))
+
+    @Test
+    fun settingsChangePasswordLight() =
+        snap("settingsChangePasswordLight", sampleState(dialog = SettingsDialog.ChangePassword(current = "x")))
+
+    @Test
+    fun settingsDeleteDialogLight() = snap("settingsDeleteDialogLight", sampleState(dialog = SettingsDialog.DeleteData()))
+
+    @Test
+    @Config(qualifiers = "w400dp-h2400dp-mdpi")
+    fun settingsPhoneLight() = snap("settingsPhoneLight")
+}

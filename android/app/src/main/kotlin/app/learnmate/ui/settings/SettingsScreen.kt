@@ -1,0 +1,469 @@
+package app.learnmate.ui.settings
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.learnmate.AppContainer
+import app.learnmate.data.settings.Appearance
+import app.learnmate.ui.components.AlertTone
+import app.learnmate.ui.components.ChipTone
+import app.learnmate.ui.components.DangerButton
+import app.learnmate.ui.components.GhostButton
+import app.learnmate.ui.components.LearnmateAlert
+import app.learnmate.ui.components.LearnmateCard
+import app.learnmate.ui.components.LearnmateChip
+import app.learnmate.ui.components.LearnmateDialogHost
+import app.learnmate.ui.components.LearnmateToggle
+import app.learnmate.ui.components.LearnmateTopBar
+import app.learnmate.ui.components.PasswordField
+import app.learnmate.ui.components.PrimaryButton
+import app.learnmate.ui.components.SecondaryButton
+import app.learnmate.ui.components.SegmentedControl
+import app.learnmate.ui.components.SideNav
+import app.learnmate.ui.components.SideNavItem
+import app.learnmate.ui.components.TelegramLine
+import app.learnmate.ui.components.ThemeSwitch
+import app.learnmate.ui.components.learnmateFieldColors
+import app.learnmate.ui.firstrun.againError
+import app.learnmate.ui.firstrun.connectedLine
+import app.learnmate.ui.firstrun.passwordError
+import app.learnmate.ui.theme.LearnmateShapes
+import app.learnmate.ui.theme.LearnmateSpacing
+import app.learnmate.ui.theme.LearnmateTheme
+import app.learnmate.ui.theme.pageBackground
+import kotlinx.coroutines.launch
+
+data class SettingsDialogActions(
+    val onDismiss: () -> Unit = {},
+    val onCurrent: (String) -> Unit = {},
+    val onPassword: (String) -> Unit = {},
+    val onAgain: (String) -> Unit = {},
+    val onCode: (String) -> Unit = {},
+    val onUseCode: (Boolean) -> Unit = {},
+    val onSendCode: () -> Unit = {},
+    val onSubmitChange: () -> Unit = {},
+    val onDeletePassword: (String) -> Unit = {},
+    val onSubmitDelete: () -> Unit = {},
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SettingsScreen(
+    state: SettingsUiState,
+    appearance: Appearance,
+    dark: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+    onAppearance: (Appearance) -> Unit,
+    onBack: () -> Unit,
+    onRetryLoad: () -> Unit,
+    onSendTest: () -> Unit,
+    onConnectTelegram: () -> Unit,
+    onOutsideBooks: (Boolean) -> Unit,
+    onOpenChangePassword: () -> Unit,
+    onOpenDelete: () -> Unit,
+    dialogActions: SettingsDialogActions,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LearnmateTheme.colors
+    val scope = rememberCoroutineScope()
+    val requesters = remember { SettingsSection.entries.associateWith { BringIntoViewRequester() } }
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val dialogTitle =
+        when (state.dialog) {
+            is SettingsDialog.ChangePassword -> "Change fallback password"
+            is SettingsDialog.DeleteData -> deleteTitle(state.family?.childName)
+            null -> null
+        }
+    LearnmateDialogHost(
+        title = dialogTitle,
+        onDismiss = dialogActions.onDismiss,
+        content = {
+            Column(modifier.fillMaxSize().pageBackground(colors.paper, LearnmateTheme.surfaces)) {
+                LearnmateTopBar(leading = {
+                    GhostButton("← Home", onBack)
+                    Text("Settings", color = colors.ink, style = MaterialTheme.typography.titleLarge)
+                }) {
+                    ThemeSwitch(dark, onDarkChange)
+                }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val compact = maxWidth < 720.dp
+                    val padding =
+                        Modifier.padding(
+                            vertical = LearnmateSpacing.screenPaddingVertical,
+                            horizontal = LearnmateSpacing.screenPaddingHorizontal,
+                        )
+                    val nav: @Composable () -> Unit = {
+                        LearnmateCard {
+                            SideNav(
+                                items = SettingsSection.entries.map { SideNavItem(it.label) },
+                                selectedIndex = selected,
+                                onSelect = { i ->
+                                    selected = i
+                                    scope.launch { requesters.getValue(SettingsSection.entries[i]).bringIntoView() }
+                                },
+                            )
+                        }
+                    }
+                    val section: @Composable (SettingsSection) -> Unit = { s ->
+                        SectionCard(s, state, Modifier.bringIntoViewRequester(requesters.getValue(s))) {
+                            when (s) {
+                                SettingsSection.Appearance -> AppearanceBody(appearance, onAppearance)
+                                SettingsSection.Telegram -> TelegramBody(state, onSendTest, onConnectTelegram)
+                                SettingsSection.PinAndPassword -> PinBody(state, onOpenChangePassword)
+                                SettingsSection.Subjects ->
+                                    Text(
+                                        "Each subject holds its own material. Sessions start by picking a subject.",
+                                        color = colors.inkSoft,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                SettingsSection.ExamDates -> Unit
+                                SettingsSection.Mentor -> MentorBody(state, onOutsideBooks)
+                                SettingsSection.DeleteData -> DeleteBody(state, onOpenDelete)
+                            }
+                        }
+                    }
+                    val loadError: @Composable () -> Unit = {
+                        if (state.loadFailed) {
+                            LearnmateAlert(state.error.orEmpty(), AlertTone.Error)
+                            GhostButton("Try again", onRetryLoad)
+                        }
+                    }
+                    if (compact) {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(padding),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            nav()
+                            loadError()
+                            SettingsSection.entries.forEach { section(it) }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(padding),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            nav()
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                loadError()
+                                MiddleSections.forEach { section(it) }
+                            }
+                            Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                section(SettingsSection.Subjects)
+                                section(SettingsSection.ExamDates)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dialog = {
+            when (val d = state.dialog) {
+                is SettingsDialog.ChangePassword -> ChangePasswordDialog(d, state.busy, dialogActions)
+                is SettingsDialog.DeleteData -> DeleteDialog(d, state.busy, dialogActions)
+                null -> Unit
+            }
+        },
+    )
+}
+
+private val MiddleSections =
+    listOf(
+        SettingsSection.Appearance,
+        SettingsSection.Telegram,
+        SettingsSection.PinAndPassword,
+        SettingsSection.Mentor,
+        SettingsSection.DeleteData,
+    )
+
+@Composable
+private fun SectionCard(
+    section: SettingsSection,
+    state: SettingsUiState,
+    modifier: Modifier,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LearnmateTheme.colors
+    val needsFamily =
+        section in setOf(SettingsSection.Telegram, SettingsSection.PinAndPassword, SettingsSection.Mentor, SettingsSection.DeleteData)
+    LearnmateCard(modifier.fillMaxWidth().testTag("settings-section-${section.name}")) {
+        Text(
+            if (section == SettingsSection.PinAndPassword) "PIN and fallback password" else section.label,
+            Modifier.semantics { heading() },
+            color = colors.ink,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (needsFamily && state.loading) {
+            Box(Modifier.fillMaxWidth().height(48.dp).background(colors.line, LearnmateShapes.button))
+        } else {
+            body()
+            if (state.noticeSection == section) state.notice?.let { LearnmateAlert(it, AlertTone.Ok) }
+            if (state.errorSection == section) state.error?.let { LearnmateAlert(it, AlertTone.Error) }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceBody(
+    appearance: Appearance,
+    onAppearance: (Appearance) -> Unit,
+) {
+    SegmentedControl(
+        listOf("Light", "Dark", "Match device"),
+        selectedIndex = appearance.ordinal,
+        onSelect = { onAppearance(Appearance.entries[it]) },
+    )
+    Text(
+        "You can also switch with the sun and moon button at the top of every screen.",
+        color = LearnmateTheme.colors.inkSoft,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+@Composable
+private fun TelegramBody(
+    state: SettingsUiState,
+    onSendTest: () -> Unit,
+    onConnect: () -> Unit,
+) {
+    val colors = LearnmateTheme.colors
+    val body = MaterialTheme.typography.bodyLarge
+    val family = state.family
+    when {
+        family == null -> if (!state.loadFailed) Text(SETUP_FIRST, color = colors.inkSoft, style = body)
+        family.telegramConnected -> {
+            val handle = family.telegramHandle?.removePrefix("@")
+            TelegramLine(if (handle.isNullOrBlank()) connectedLine(null) else "Connected: @$handle")
+            SecondaryButton("Send a test message", onSendTest, Modifier.fillMaxWidth(), enabled = !state.busy)
+        }
+        else -> {
+            Text("Grades, alerts and session PINs are sent to you in Telegram.", color = colors.inkSoft, style = body)
+            if (state.linkCode == null) {
+                SecondaryButton("Connect Telegram", onConnect, enabled = !state.busy)
+            } else {
+                Text("In Telegram, open the Learnmate bot and send this message:", color = colors.inkSoft, style = body)
+                SelectionContainer {
+                    Text(
+                        "/start ${state.linkCode}",
+                        Modifier.background(colors.blueTint, LearnmateShapes.button).padding(14.dp),
+                        color = colors.blueText,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        style = body,
+                    )
+                }
+                Text(
+                    "Waiting for Telegram…",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = colors.inkSoft,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                GhostButton("Get a new code", onConnect, enabled = !state.busy)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinBody(
+    state: SettingsUiState,
+    onOpenChangePassword: () -> Unit,
+) {
+    val colors = LearnmateTheme.colors
+    val family = state.family
+    Text(
+        "A new 4-digit PIN is made for every session and shown before you hand over. " +
+            "You can make a new one there, or with New PIN in Telegram.",
+        color = colors.inkSoft,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    if (family == null) {
+        if (!state.loadFailed) Text(SETUP_FIRST, color = colors.inkSoft, style = MaterialTheme.typography.bodyLarge)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Fallback password", color = colors.ink, style = MaterialTheme.typography.titleSmall)
+            Text(fallbackSetLine(family.fallbackSetAt), color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
+        }
+        if (family.fallbackSet) LearnmateChip("Set", ChipTone.Ok) else LearnmateChip("Not set", ChipTone.Warn)
+    }
+    SecondaryButton("Change fallback password", onOpenChangePassword, enabled = family.fallbackSet && !state.busy)
+}
+
+@Composable
+private fun MentorBody(
+    state: SettingsUiState,
+    onOutsideBooks: (Boolean) -> Unit,
+) {
+    val family = state.family
+    val child = family?.childName ?: "Your child"
+    LearnmateToggle(
+        label = "Allow checking outside the books",
+        checked = family?.outsideBooksAllowed ?: true,
+        onCheckedChange = onOutsideBooks,
+        supporting = "$child can pick \"Send and check outside the books\". Those answers are marked.",
+        enabled = family != null && !state.busy,
+    )
+}
+
+@Composable
+private fun DeleteBody(
+    state: SettingsUiState,
+    onOpenDelete: () -> Unit,
+) {
+    Text(
+        "Removes every subject, material, session, test and grade. Settings and Telegram stay.",
+        color = LearnmateTheme.colors.inkSoft,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    val family = state.family
+    DangerButton(deleteTitle(family?.childName), onOpenDelete, enabled = family?.fallbackSet == true && !state.busy)
+}
+
+@Composable
+private fun ColumnScope.ChangePasswordDialog(
+    d: SettingsDialog.ChangePassword,
+    busy: Boolean,
+    actions: SettingsDialogActions,
+) {
+    val colors = LearnmateTheme.colors
+    val first = passwordError(d.password, d.again)
+    val again = againError(d.password, d.again)
+    if (!d.useCode) {
+        PasswordField(d.current, actions.onCurrent, "Current password", enabled = !busy)
+        GhostButton("Forgot it? Send a code to Telegram", {
+            actions.onUseCode(true)
+            actions.onSendCode()
+        })
+    } else {
+        if (d.codeSent) Text(CODE_SENT, color = colors.inkSoft, style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            d.code,
+            { actions.onCode(it.filter(Char::isDigit).take(6)) },
+            Modifier.fillMaxWidth(),
+            label = { Text("Code from Telegram") },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            shape = LearnmateShapes.input,
+            colors = learnmateFieldColors(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton("Send a new code", actions.onSendCode)
+            GhostButton("Use the current password instead", { actions.onUseCode(false) })
+        }
+    }
+    PasswordField(
+        d.password,
+        actions.onPassword,
+        "New password",
+        isError = first != null,
+        supporting = first ?: "At least 8 characters",
+        enabled = !busy,
+    )
+    PasswordField(d.again, actions.onAgain, "Type it again", isError = again != null, supporting = again, enabled = !busy)
+    d.error?.let { LearnmateAlert(it, AlertTone.Error) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        GhostButton("Cancel", actions.onDismiss)
+        PrimaryButton("Change password", actions.onSubmitChange, enabled = d.canSubmit() && !busy)
+    }
+}
+
+@Composable
+private fun ColumnScope.DeleteDialog(
+    d: SettingsDialog.DeleteData,
+    busy: Boolean,
+    actions: SettingsDialogActions,
+) {
+    Text(
+        "This can't be undone. Type the fallback password to confirm.",
+        color = LearnmateTheme.colors.inkSoft,
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    PasswordField(d.password, actions.onDeletePassword, "Fallback password", enabled = !busy)
+    d.error?.let { LearnmateAlert(it, AlertTone.Error) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        GhostButton("Cancel", actions.onDismiss)
+        DangerButton("Delete everything", actions.onSubmitDelete, enabled = d.password.isNotEmpty() && !busy)
+    }
+}
+
+@Composable
+fun SettingsRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val controller = remember { SettingsController(container.familyRepository, scope) }
+    LaunchedEffect(controller) { controller.load() }
+    val state by controller.state.collectAsState()
+    val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
+    val systemDark = isSystemInDarkTheme()
+    val actions =
+        SettingsDialogActions(
+            onDismiss = controller::dismissDialog,
+            onCurrent = controller::setCurrent,
+            onPassword = controller::setNewPassword,
+            onAgain = controller::setAgain,
+            onCode = controller::setCode,
+            onUseCode = controller::useCode,
+            onSendCode = controller::sendCode,
+            onSubmitChange = controller::submitChangePassword,
+            onDeletePassword = controller::setDeletePassword,
+            onSubmitDelete = controller::submitDelete,
+        )
+    SettingsScreen(
+        state = state,
+        appearance = appearance ?: Appearance.MatchDevice,
+        dark = appearance?.isDark(systemDark) ?: systemDark,
+        onDarkChange = { scope.launch { container.appearanceRepository.setAppearance(if (it) Appearance.Dark else Appearance.Light) } },
+        onAppearance = { scope.launch { container.appearanceRepository.setAppearance(it) } },
+        onBack = onBack,
+        onRetryLoad = controller::load,
+        onSendTest = controller::sendTestMessage,
+        onConnectTelegram = controller::connectTelegram,
+        onOutsideBooks = controller::setOutsideBooks,
+        onOpenChangePassword = controller::openChangePassword,
+        onOpenDelete = controller::openDeleteData,
+        dialogActions = actions,
+    )
+}

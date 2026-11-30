@@ -14,6 +14,7 @@ import app.learnmate.ui.material.TodaysMaterialRoute
 import app.learnmate.ui.mentor.MentorRoute
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.resolveStartGraph
+import app.learnmate.ui.settings.SettingsRoute
 import app.learnmate.ui.theme.LearnmateTheme
 import kotlinx.coroutines.flow.first
 
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                         cont,
                         ->
                         TodaysMaterialRoute(container, back, cont)
-                    }, mentor = {
+                    }, settings = { back -> SettingsRoute(container, back) }, mentor = {
                         back,
                         test,
                         ->

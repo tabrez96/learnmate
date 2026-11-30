@@ -41,6 +41,7 @@ fun LearnmateApp(
         onContinue: () -> Unit,
     ) -> Unit = { _, _ -> PlaceholderScreen("S02", "Today's material") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
+    settings: @Composable (onBack: () -> Unit) -> Unit = { PlaceholderScreen("S09", "Settings") },
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = LearnmateTheme.colors.paper) {
         NavHost(navController, startDestination = if (startGraph == StartGraph.Session) SessionGraph else ParentGraph) {
@@ -56,7 +57,7 @@ fun LearnmateApp(
                 }
                 composable<TodaysMaterial> { todaysMaterial({ navController.popBackStack() }, { navController.navigate(HandOver) }) }
                 composable<HandOver> { PlaceholderScreen("S03", "Hand over") }
-                composable<Settings> { PlaceholderScreen("S09", "Settings") }
+                composable<Settings> { settings { navController.popBackStack() } }
             }
             navigation<SessionGraph>(startDestination = SessionHome) {
                 sessionScreen<SessionHome> { PlaceholderScreen("S04", "Session home") }

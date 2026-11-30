@@ -33,12 +33,17 @@ class FamilyRepository(
     suspend fun setFallbackPassword(
         password: String,
         currentPassword: String? = null,
+        telegramCode: String? = null,
     ) {
-        apiCall { api.putFallback(FallbackRequestDto(password, currentPassword)) }
+        apiCall { api.putFallback(FallbackRequestDto(password, currentPassword, telegramCode)) }
         withContext(NonCancellable) { fallbackCache.store(password) }
     }
 
     suspend fun telegramCode(): String = apiCall { api.telegramCode() }.code
+
+    suspend fun sendTestMessage() = apiCall { api.telegramTest() }
+
+    suspend fun sendFallbackCode() = apiCall { api.fallbackCode() }
 
     suspend fun deleteAllData(password: String) = apiCall { api.deleteData(DeleteDataRequestDto(password)) }
 }
