@@ -35,10 +35,18 @@ data class SubjectPatchDto(
 )
 
 @Serializable
+data class LastResultDto(
+    @SerialName("score_pct") val scorePct: Int,
+    val band: String,
+    val at: String,
+)
+
+@Serializable
 data class ChapterDto(
     val id: Long,
     val name: String,
     val position: Int,
+    @SerialName("last_result") val lastResult: LastResultDto? = null,
 )
 
 @Serializable
@@ -57,6 +65,7 @@ data class MaterialDto(
     val chapters: List<ChapterDto> = emptyList(),
     @SerialName("file_types") val fileTypes: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,
+    @SerialName("last_result") val lastResult: LastResultDto? = null,
 )
 
 @Serializable

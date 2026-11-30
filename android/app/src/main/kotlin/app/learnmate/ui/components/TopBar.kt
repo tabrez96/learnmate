@@ -56,6 +56,7 @@ fun Wordmark(modifier: Modifier = Modifier) {
 @Composable
 fun LearnmateTopBar(
     modifier: Modifier = Modifier,
+    leading: @Composable RowScope.() -> Unit = { Wordmark() },
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = LearnmateTheme.colors
@@ -71,7 +72,12 @@ fun LearnmateTopBar(
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Wordmark(Modifier.weight(1f))
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = leading,
+        )
         Spacer(Modifier.width(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
     }

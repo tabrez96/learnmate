@@ -194,6 +194,19 @@ class FakeLearnmateApi : LearnmateApi {
     var subject = subjectDto()
     var material = materialDto()
     var materials = listOf(materialDto())
+
+    /** Per-subject answers for [materials]; a subject not listed gets [materials]. */
+    val materialsBySubject = mutableMapOf<Long, List<MaterialDto>>()
+
+    /** A listed subject's [materials] call waits until its gate completes. */
+    val materialGates = mutableMapOf<Long, kotlinx.coroutines.CompletableDeferred<Unit>>()
+    val sessionRequests = mutableListOf<SessionRequestDto>()
+
+    /** When set, [createSession] records the request and then waits for it. */
+    var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** When set, [createSubject] answers with the subject set at call time, but only once the gate completes. */
+    var createSubjectGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var exams = listOf(examDto())
     var exam = examDto()
     var figureBytes = byteArrayOf(1, 2, 3)
@@ -223,6 +236,8 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun createSession(body: SessionRequestDto): SessionWithPinDto {
         hit("createSession")
+        sessionRequests += body
+        createGate?.await()
         return withPin
     }
 
@@ -401,7 +416,9 @@ class FakeLearnmateApi : LearnmateApi {
     override suspend fun createSubject(body: SubjectRequestDto): SubjectDto {
         hit("createSubject")
         bodies += body
-        return subject
+        val result = subject
+        createSubjectGate?.await()
+        return result
     }
 
     override suspend fun patchSubject(
@@ -439,7 +456,8 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun materials(subjectId: Long): List<MaterialDto> {
         hit("materials")
-        return materials
+        materialGates[subjectId]?.await()
+        return materialsBySubject[subjectId] ?: materials
     }
 
     override suspend fun material(id: Long): MaterialDto {

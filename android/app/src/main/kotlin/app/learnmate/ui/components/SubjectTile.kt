@@ -65,13 +65,14 @@ fun SubjectTile(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val colors = LearnmateTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
         modifier
-            .width(180.dp)
+            .width(if (compact) 190.dp else 180.dp)
             .focusRing(focused, colors.blue, LearnmateShapes.tile)
             .optionSurface(LearnmateShapes.tile, colors.card, selected, colors.blue, colors.line)
             .selectable(
@@ -80,9 +81,27 @@ fun SubjectTile(
                 interactionSource = interaction,
                 indication = ripple(),
                 onClick = onClick,
-            ).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            ).padding(if (compact) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 6.dp),
     ) {
+        if (compact) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(icon, fontSize = 24.sp, modifier = Modifier.clearAndSetSemantics {})
+                Column {
+                    Text(name, color = colors.ink, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        if (materialCount == 0) {
+                            "Nothing yet"
+                        } else {
+                            "${materialCountLabel(materialCount)} · ${latestGrade ?: "Nothing yet"}"
+                        },
+                        color = colors.inkSoft,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(icon, fontSize = 24.sp, modifier = Modifier.clearAndSetSemantics {})
             Spacer(Modifier.weight(1f))
@@ -104,12 +123,13 @@ fun SubjectTile(
 fun NewSubjectTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val colors = LearnmateTheme.colors
     Box(
         modifier
-            .width(180.dp)
-            .heightIn(min = 120.dp)
+            .width(if (compact) 190.dp else 180.dp)
+            .heightIn(min = if (compact) 64.dp else 120.dp)
             .clip(LearnmateShapes.tile)
             .border(1.5.dp, colors.blue.copy(alpha = 0.4f), LearnmateShapes.tile)
             .clickable(role = Role.Button, onClick = onClick)
