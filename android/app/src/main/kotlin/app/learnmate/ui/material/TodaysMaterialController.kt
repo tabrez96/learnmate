@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val CHAPTERS_LIMIT = 2000
-private const val DEFAULT_QUESTIONS = 10
+private val QUESTION_COUNTS = listOf(5, 10, 15)
 private const val POLL_MS = 2_000L
 
 /** Holds the S02 logic; the screen only draws [state] and forwards taps. */
@@ -78,12 +78,35 @@ class TodaysMaterialController(
                         .filter { u -> u.ready && u.subjectId == id }
                         .mapNotNull { u -> u.material?.id }
                         .toSet(),
+                testChapterIds = emptySet(),
+                recapChapterId = null,
                 materials = emptyList(),
                 materialsFailed = false,
                 alert = null,
             )
         }
         loadMaterials(id)
+    }
+
+    fun setMode(mode: S02Mode) = _state.update { it.copy(mode = mode, alert = null) }
+
+    fun toggleChapter(id: Long) {
+        _state.update { s ->
+            if (s.testGroups.none { (_, chapters) -> chapters.any { it.id == id } }) {
+                s
+            } else {
+                val picked = if (id in s.testChapterIds) s.testChapterIds - id else s.testChapterIds + id
+                s.copy(testChapterIds = picked, alert = null)
+            }
+        }
+    }
+
+    fun pickRecapChapter(id: Long) {
+        _state.update { s -> if (s.recapChoices.none { it.chapter.id == id }) s else s.copy(recapChapterId = id, alert = null) }
+    }
+
+    fun setQuestionCount(n: Int) {
+        if (n in QUESTION_COUNTS) _state.update { it.copy(questionCount = n) }
     }
 
     private var materialsRequest = 0L
@@ -287,13 +310,32 @@ class TodaysMaterialController(
                 // Leaving S02 must not drop a session the server already created (and its one-time PIN).
                 withContext(NonCancellable) {
                     sessions.create(
-                        SessionRequestDto(
-                            subjectId = subjectId,
-                            type = "learn",
-                            materialIds = s.checkedReadyIds.sorted(),
-                            chapterIds = emptyList(),
-                            questionCount = DEFAULT_QUESTIONS,
-                        ),
+                        when (s.mode) {
+                            S02Mode.Learn ->
+                                SessionRequestDto(
+                                    subjectId = subjectId,
+                                    type = "learn",
+                                    materialIds = s.checkedReadyIds.sorted(),
+                                    chapterIds = emptyList(),
+                                    questionCount = s.questionCount,
+                                )
+                            S02Mode.TestOnly ->
+                                SessionRequestDto(
+                                    subjectId = subjectId,
+                                    type = "test_only",
+                                    materialIds = emptyList(),
+                                    chapterIds = s.pickedTestChapters.map { it.id }.sorted(),
+                                    questionCount = s.questionCount,
+                                )
+                            S02Mode.Recap ->
+                                SessionRequestDto(
+                                    subjectId = subjectId,
+                                    type = "recap",
+                                    materialIds = emptyList(),
+                                    chapterIds = listOf(s.pickedRecapChapter!!.chapter.id),
+                                    questionCount = RECAP_QUESTIONS,
+                                )
+                        },
                     )
                 }
                 // The session is cached by now; if the screen is gone, don't navigate.

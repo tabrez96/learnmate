@@ -37,7 +37,7 @@ import app.learnmate.ui.theme.LearnmateTheme
 /** Material row with a checkbox (a disabled row can't be ticked and is drawn at 60%): file type, name, meta line ("Added 12 Nov"), trailing chip ("New" or last result). */
 @Composable
 fun LibraryRow(
-    fileType: String,
+    fileType: String?,
     name: String,
     meta: String,
     checked: Boolean,
@@ -77,16 +77,18 @@ fun LibraryRow(
         ) {
             if (checked) CheckGlyph(Color.White)
         }
-        Text(
-            fileType.uppercase(),
-            Modifier
-                .width(44.dp)
-                .background(colors.blueTint, RoundedCornerShape(8.dp))
-                .padding(horizontal = 6.dp, vertical = 3.dp),
-            color = colors.blueText,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-        )
+        if (fileType != null) {
+            Text(
+                fileType.uppercase(),
+                Modifier
+                    .width(44.dp)
+                    .background(colors.blueTint, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                color = colors.blueText,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(name, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(meta, color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)

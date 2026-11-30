@@ -32,7 +32,7 @@ class TodaysMaterialScreenshotTest {
         s: TodaysMaterialUiState,
         dark: Boolean,
     ) = LearnmateTheme(darkTheme = dark) {
-        TodaysMaterialScreen(s, dark, NOW, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        TodaysMaterialScreen(s, dark, NOW, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
     private val main = loadedState()
@@ -84,4 +84,26 @@ class TodaysMaterialScreenshotTest {
 
     @Test
     fun addSubjectDialogLight() = snap("addSubjectDialogLight", main.copy(addSubjectOpen = true, addSubjectName = "Art"))
+
+    private val testOnly = mathsState(S02Mode.TestOnly).copy(testChapterIds = setOf(201L, 202L))
+    private val recap = mathsState(S02Mode.Recap).copy(recapChapterId = 201)
+    private val nothing = mathsState(S02Mode.TestOnly).copy(materials = emptyList())
+
+    @Test
+    fun testOnlyLight() = snap("testOnlyLight", testOnly)
+
+    @Test
+    fun testOnlyDark() = snap("testOnlyDark", testOnly, dark = true)
+
+    @Test
+    fun recapLight() = snap("recapLight", recap)
+
+    @Test
+    fun recapDark() = snap("recapDark", recap, dark = true)
+
+    @Test
+    fun nothingToTestLight() = snap("nothingToTestLight", nothing)
+
+    @Test
+    fun nothingToTestDark() = snap("nothingToTestDark", nothing, dark = true)
 }

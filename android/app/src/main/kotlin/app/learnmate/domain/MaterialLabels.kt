@@ -58,6 +58,29 @@ fun materialMeta(
     return listOfNotNull("${if (classroom) "Linked" else "Added"} $whenText", count).joinToString(" · ")
 }
 
+/** "today", "yesterday", "9 days ago", "3 weeks ago", "2 months ago". */
+fun lastStudied(
+    at: Instant,
+    now: ZonedDateTime,
+): String {
+    val days = ChronoUnit.DAYS.between(at.atZone(now.zone).toLocalDate(), now.toLocalDate())
+    return when {
+        days <= 0L -> "today"
+        days == 1L -> "yesterday"
+        days < 14L -> "$days days ago"
+        days < 60L -> "${plural((days / 7).toInt(), "week")} ago"
+        else -> "${plural((days / 30).toInt(), "month")} ago"
+    }
+}
+
+/** "A"; "A and B"; "A, B and C". */
+fun joinNames(names: List<String>): String =
+    when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
+
 private fun plural(
     n: Int,
     word: String,

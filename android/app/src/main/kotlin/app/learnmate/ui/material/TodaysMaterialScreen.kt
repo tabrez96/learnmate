@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.learnmate.AppContainer
+import app.learnmate.data.api.ChapterDto
 import app.learnmate.data.api.MaterialDto
 import app.learnmate.data.materials.uploadFile
 import app.learnmate.data.settings.Appearance
@@ -54,6 +55,7 @@ import app.learnmate.domain.WORD_MIME
 import app.learnmate.domain.couldntReadFix
 import app.learnmate.domain.fileTypeBadge
 import app.learnmate.domain.gradeOf
+import app.learnmate.domain.lastStudied
 import app.learnmate.domain.materialMeta
 import app.learnmate.domain.parseServerInstant
 import app.learnmate.domain.subjectEmoji
@@ -112,6 +114,10 @@ fun TodaysMaterialScreen(
     onDismissAddSubject: () -> Unit,
     onContinue: () -> Unit,
     onRetry: () -> Unit,
+    onSelectMode: (S02Mode) -> Unit,
+    onToggleChapter: (Long) -> Unit,
+    onPickRecapChapter: (Long) -> Unit,
+    onQuestionCountChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LearnmateTheme.colors
@@ -133,10 +139,27 @@ fun TodaysMaterialScreen(
                         .padding(vertical = LearnmateSpacing.screenPaddingVertical, horizontal = LearnmateSpacing.screenPaddingHorizontal),
                     verticalArrangement = Arrangement.spacedBy(LearnmateSpacing.blockGap),
                 ) {
-                    Header(state)
-                    Body(state, now, onSelectSubject, onToggleMaterial, onChaptersChange, onTakePhoto, onChooseFiles, onAddSubject, onRetry)
+                    Header(state, onSelectMode)
+                    Body(
+                        state,
+                        now,
+                        BodyActions(
+                            onSelectSubject,
+                            onToggleMaterial,
+                            onChaptersChange,
+                            onTakePhoto,
+                            onChooseFiles,
+                            onAddSubject,
+                            onRetry,
+                            onSelectMode,
+                            onToggleChapter,
+                            onPickRecapChapter,
+                            onQuestionCountChange,
+                            onContinue,
+                        ),
+                    )
                     state.alert?.let { Alert(it) }
-                    Footer(state, onContinue)
+                    if (state.mode == S02Mode.Learn) Footer(state, onContinue, onSelectMode)
                 }
             }
         },
@@ -146,43 +169,58 @@ fun TodaysMaterialScreen(
 }
 
 @Composable
-private fun Header(state: TodaysMaterialUiState) {
+private fun Header(
+    state: TodaysMaterialUiState,
+    onSelectMode: (S02Mode) -> Unit,
+) {
     val colors = LearnmateTheme.colors
+    val (title, subtitle) = headerFor(state.mode, state.childName)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
-                titleFor(state.childName),
+                title,
                 Modifier.semantics { heading() },
                 color = colors.ink,
                 style = MaterialTheme.typography.headlineLarge,
             )
-            Text(
-                "Pick a subject, then its material. You can add something new too.",
-                color = colors.inkSoft,
-                style = MaterialTheme.typography.bodyLarge,
+            Text(subtitle, color = colors.inkSoft, style = MaterialTheme.typography.bodyLarge)
+        }
+        if (state.mode != S02Mode.Recap) {
+            SegmentedControl(
+                listOf("Learn and test", "Test only"),
+                selectedIndex = if (state.mode == S02Mode.TestOnly) 1 else 0,
+                onSelect = { onSelectMode(if (it == 1) S02Mode.TestOnly else S02Mode.Learn) },
+                Modifier.testTag("mode-control"),
             )
         }
-        // Test only is wired by a later change; the control stays on "Learn and test".
-        SegmentedControl(listOf("Learn and test", "Test only"), selectedIndex = 0, onSelect = {})
     }
 }
+
+private class BodyActions(
+    val onSelectSubject: (Long) -> Unit,
+    val onToggleMaterial: (Long) -> Unit,
+    val onChaptersChange: (String) -> Unit,
+    val onTakePhoto: () -> Unit,
+    val onChooseFiles: () -> Unit,
+    val onAddSubject: () -> Unit,
+    val onRetry: () -> Unit,
+    val onSelectMode: (S02Mode) -> Unit,
+    val onToggleChapter: (Long) -> Unit,
+    val onPickRecapChapter: (Long) -> Unit,
+    val onQuestionCountChange: (Int) -> Unit,
+    val onContinue: () -> Unit,
+)
 
 @Composable
 private fun Body(
     state: TodaysMaterialUiState,
     now: ZonedDateTime,
-    onSelectSubject: (Long) -> Unit,
-    onToggleMaterial: (Long) -> Unit,
-    onChaptersChange: (String) -> Unit,
-    onTakePhoto: () -> Unit,
-    onChooseFiles: () -> Unit,
-    onAddSubject: () -> Unit,
-    onRetry: () -> Unit,
+    a: BodyActions,
 ) {
     val colors = LearnmateTheme.colors
     if (state.loadFailed) {
         LearnmateAlert(SERVER_ERROR, AlertTone.Error)
-        SecondaryButton("Try again", onRetry)
+        SecondaryButton("Try again", a.onRetry)
         return
     }
     if (state.loading) return
@@ -196,16 +234,177 @@ private fun Body(
                 materialCount = s.materialCount,
                 latestGrade = gradeChip(grade)?.first,
                 selected = s.id == state.selectedSubjectId,
-                onClick = { onSelectSubject(s.id) },
+                onClick = { a.onSelectSubject(s.id) },
                 compact = true,
             )
         }
-        NewSubjectTile(onAddSubject, compact = true)
+        NewSubjectTile(a.onAddSubject, compact = true)
     }
     val subject = state.selectedSubject ?: return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        MaterialCard(state, subject.name, now, onToggleMaterial, onRetry, Modifier.weight(1f))
-        AddMaterialCard(state, subject.name, onChaptersChange, onTakePhoto, onChooseFiles, Modifier.weight(1f))
+        when (state.mode) {
+            S02Mode.Learn -> {
+                MaterialCard(state, subject.name, now, a.onToggleMaterial, a.onRetry, Modifier.weight(1f))
+                AddMaterialCard(state, subject.name, a.onChaptersChange, a.onTakePhoto, a.onChooseFiles, Modifier.weight(1f))
+            }
+            else -> {
+                val empty = state.nothingToTest && !state.materialsLoading && !state.materialsFailed
+                ChaptersCard(state, subject.name, now, empty, a, Modifier.weight(1f))
+                if (!empty) {
+                    Column(Modifier.weight(0.64f), verticalArrangement = Arrangement.spacedBy(LearnmateSpacing.blockGap)) {
+                        if (state.mode == S02Mode.TestOnly) {
+                            QuestionCountCard(state.questionCount, a.onQuestionCountChange)
+                        } else {
+                            state.recapSuggestion?.let {
+                                LearnmateAlert(
+                                    "${it.chapter.name} has the lowest recent grade in ${subject.name}.",
+                                    AlertTone.Info,
+                                    Modifier.fillMaxWidth().testTag("recap-suggestion"),
+                                    title = "Suggested:",
+                                )
+                            }
+                        }
+                        TodayWillBeCard(state, subject.name, a.onContinue, a.onSelectMode)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChaptersCard(
+    state: TodaysMaterialUiState,
+    subjectName: String,
+    now: ZonedDateTime,
+    empty: Boolean,
+    a: BodyActions,
+    modifier: Modifier,
+) {
+    val colors = LearnmateTheme.colors
+    val testOnly = state.mode == S02Mode.TestOnly
+    LearnmateCard(modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            CardTitle("2. $subjectName chapters")
+            val n = state.pickedTestChapters.size
+            if (testOnly && n >= 1) LearnmateChip("$n selected", ChipTone.Blue)
+        }
+        when {
+            state.materialsFailed -> {
+                LearnmateAlert(MATERIAL_ERROR, AlertTone.Error)
+                SecondaryButton("Try again", a.onRetry)
+            }
+            empty -> {
+                Text("Nothing to test in $subjectName yet", color = colors.inkSoft, style = MaterialTheme.typography.bodyLarge)
+                GhostButton("Learn and test", { a.onSelectMode(S02Mode.Learn) }, Modifier.testTag("back-to-learn"))
+            }
+            testOnly ->
+                Column(verticalArrangement = Arrangement.spacedBy(LearnmateSpacing.base * 2.5f)) {
+                    state.testGroups.forEach { (material, chapters) ->
+                        Text(
+                            material.title,
+                            color = colors.inkSoft,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        )
+                        chapters.forEach { c ->
+                            val r = c.lastResult
+                            ChapterRow(
+                                c,
+                                if (r != null) "Last studied ${lastStudied(parseServerInstant(r.at), now)}" else "Not studied yet",
+                                c.id in state.testChapterIds,
+                                "chapter-${c.id}",
+                                a.onToggleChapter,
+                            )
+                        }
+                    }
+                }
+            else ->
+                Column(verticalArrangement = Arrangement.spacedBy(LearnmateSpacing.base * 2.5f)) {
+                    state.recapChoices.forEach { (c, material) ->
+                        val at = lastStudied(parseServerInstant(c.lastResult!!.at), now)
+                        ChapterRow(
+                            c,
+                            "${material.title} · last studied $at",
+                            c.id == state.recapChapterId,
+                            "recap-${c.id}",
+                            a.onPickRecapChapter,
+                        )
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+private fun ChapterRow(
+    chapter: ChapterDto,
+    meta: String,
+    checked: Boolean,
+    tag: String,
+    onToggle: (Long) -> Unit,
+) {
+    LibraryRow(
+        fileType = null,
+        name = chapter.name,
+        meta = meta,
+        checked = checked,
+        onCheckedChange = { onToggle(chapter.id) },
+        modifier = Modifier.testTag(tag),
+    ) {
+        val r = chapter.lastResult
+        if (r != null) {
+            gradeChip(gradeOf(r.scorePct, r.band, false))?.let { (text, tone) -> LearnmateChip(text, tone) }
+        } else {
+            LearnmateChip("New", ChipTone.Missed)
+        }
+    }
+}
+
+@Composable
+private fun QuestionCountCard(
+    count: Int,
+    onChange: (Int) -> Unit,
+) {
+    val options = listOf(5, 10, 15)
+    LearnmateCard {
+        CardTitle("How many questions?")
+        SegmentedControl(
+            options.map { it.toString() },
+            selectedIndex = options.indexOf(count),
+            onSelect = { onChange(options[it]) },
+            Modifier.fillMaxWidth().testTag("question-count"),
+        )
+        Text(
+            "Questions are shared across the chapters you pick.",
+            color = LearnmateTheme.colors.inkSoft,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun TodayWillBeCard(
+    state: TodaysMaterialUiState,
+    subjectName: String,
+    onContinue: () -> Unit,
+    onSelectMode: (S02Mode) -> Unit,
+) {
+    val recap = state.mode == S02Mode.Recap
+    LearnmateCard {
+        CardTitle("Today will be")
+        Text(
+            if (recap) {
+                recapSummary(state.pickedRecapChapter?.chapter?.name)
+            } else {
+                testOnlySummary(state.questionCount, subjectName, state.pickedTestChapters.map { it.name })
+            },
+            color = LearnmateTheme.colors.ink,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        PrimaryButton("Continue", onContinue, Modifier.fillMaxWidth().testTag("continue"), enabled = state.canContinue)
+        if (recap) {
+            GhostButton("Add new material instead", { onSelectMode(S02Mode.Learn) }, Modifier.fillMaxWidth().testTag("add-new-instead"))
+        }
     }
 }
 
@@ -442,6 +641,7 @@ private fun Alert(alert: S02Alert) {
 private fun Footer(
     state: TodaysMaterialUiState,
     onContinue: () -> Unit,
+    onSelectMode: (S02Mode) -> Unit,
 ) {
     if (state.loading || state.loadFailed) return
     val noSubjects = state.subjects.isEmpty()
@@ -451,10 +651,13 @@ private fun Footer(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!noSubjects) {
-            // Recap is wired by a later change.
             Text(
                 "Nothing new today: recap an earlier chapter",
-                Modifier.padding(start = 14.dp),
+                Modifier
+                    .clip(LearnmateShapes.button)
+                    .clickable(role = Role.Button) { onSelectMode(S02Mode.Recap) }
+                    .testTag("recap-link")
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 color = LearnmateTheme.colors.blueText,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
             )
@@ -557,5 +760,9 @@ fun TodaysMaterialRoute(
         onDismissAddSubject = controller::dismissAddSubject,
         onContinue = { controller.continueSession(onContinue) },
         onRetry = controller::retry,
+        onSelectMode = controller::setMode,
+        onToggleChapter = controller::toggleChapter,
+        onPickRecapChapter = controller::pickRecapChapter,
+        onQuestionCountChange = controller::setQuestionCount,
     )
 }
