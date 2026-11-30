@@ -18,7 +18,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from learnmate import ingest
@@ -38,15 +38,31 @@ from learnmate.files import (
     sniff,
 )
 from learnmate.llm.budget import require_budget
-from learnmate.models import Chapter, Figure, Material, MaterialFile, Subject
+from learnmate.models import (
+    Chapter,
+    Figure,
+    Material,
+    MaterialFile,
+    SessionChapter,
+    SessionMaterial,
+    StudyTest,
+    Subject,
+)
 
 router = APIRouter(prefix="/api/v1")
+
+
+class LastResultOut(BaseModel):
+    score_pct: int
+    band: str
+    at: dt.datetime
 
 
 class ChapterOut(BaseModel):
     id: int
     name: str
     position: int
+    last_result: LastResultOut | None = None
 
 
 class MaterialOut(BaseModel):
@@ -62,9 +78,83 @@ class MaterialOut(BaseModel):
     chapters: list[ChapterOut]
     file_types: list[str]
     created_at: dt.datetime
+    last_result: LastResultOut | None = None
 
 
-def _to_out(db: Session, material: Material) -> MaterialOut:
+Results = tuple[dict[int, LastResultOut], dict[int, LastResultOut]]
+
+
+def _last_results(db: Session, material_ids: list[int]) -> Results:
+    """Latest test result (by material id, by chapter id) for the given materials.
+
+    A result is the latest test with `graded` true, status "done" and a score,
+    whose session included the item, ordered by `coalesce(finished_at,
+    created_at)` then test id. A session includes a material when
+    `session_material` has it, and a chapter when `session_chapter` has it or
+    `session_material` has the chapter's material. Missed tests never count.
+    """
+    if not material_ids:
+        return {}, {}
+    stamp = func.coalesce(StudyTest.finished_at, StudyTest.created_at)
+    rules = (
+        StudyTest.graded.is_(True),
+        StudyTest.status == "done",
+        StudyTest.score_pct.is_not(None),
+    )
+    order = (stamp.desc(), StudyTest.id.desc())
+
+    def out(test: StudyTest) -> LastResultOut:
+        return LastResultOut(
+            score_pct=test.score_pct,
+            band=test.band,
+            at=test.finished_at or test.created_at,
+        )
+
+    by_material: dict[int, LastResultOut] = {}
+    rows = db.execute(
+        select(SessionMaterial.material_id, StudyTest)
+        .join(StudyTest, StudyTest.session_id == SessionMaterial.session_id)
+        .where(SessionMaterial.material_id.in_(material_ids), *rules)
+        .order_by(*order)
+    )
+    for material_id, test in rows:
+        by_material.setdefault(material_id, out(test))
+
+    direct: dict[int, LastResultOut] = {}
+    rows = db.execute(
+        select(SessionChapter.chapter_id, StudyTest)
+        .join(StudyTest, StudyTest.session_id == SessionChapter.session_id)
+        .join(Chapter, Chapter.id == SessionChapter.chapter_id)
+        .where(Chapter.material_id.in_(material_ids), *rules)
+        .order_by(*order)
+    )
+    for chapter_id, test in rows:
+        direct.setdefault(chapter_id, out(test))
+
+    by_chapter: dict[int, LastResultOut] = {}
+    chapters = db.execute(
+        select(Chapter.id, Chapter.material_id).where(
+            Chapter.material_id.in_(material_ids)
+        )
+    )
+    for chapter_id, material_id in chapters:
+        picks = [
+            r
+            for r in (direct.get(chapter_id), by_material.get(material_id))
+            if r is not None
+        ]
+        if picks:
+            # max keeps the first of equal values: the direct one on a tie.
+            by_chapter[chapter_id] = max(picks, key=lambda r: r.at)
+    return by_material, by_chapter
+
+
+def _to_out(
+    db: Session, material: Material, results: Results | None = None
+) -> MaterialOut:
+    by_material, by_chapter = (
+        results if results is not None else _last_results(db, [material.id])
+    )
     chapters = db.scalars(
         select(Chapter)
         .where(Chapter.material_id == material.id)
@@ -86,10 +176,17 @@ def _to_out(db: Session, material: Material) -> MaterialOut:
         pages_total=material.pages_total,
         chapters_hint=material.chapters_hint,
         chapters=[
-            ChapterOut(id=c.id, name=c.name, position=c.position) for c in chapters
+            ChapterOut(
+                id=c.id,
+                name=c.name,
+                position=c.position,
+                last_result=by_chapter.get(c.id),
+            )
+            for c in chapters
         ],
         file_types=list(mimes),
         created_at=material.created_at,
+        last_result=by_material.get(material.id),
     )
 
 
@@ -281,12 +378,15 @@ def add_classroom_material(
 @router.get("/subjects/{subject_id}/materials")
 def list_materials(subject_id: int, db: DbSession) -> list[MaterialOut]:
     _check_subject(db, subject_id)
-    rows = db.scalars(
-        select(Material)
-        .where(Material.subject_id == subject_id)
-        .order_by(Material.created_at.desc(), Material.id.desc())
+    rows = list(
+        db.scalars(
+            select(Material)
+            .where(Material.subject_id == subject_id)
+            .order_by(Material.created_at.desc(), Material.id.desc())
+        )
     )
-    return [_to_out(db, m) for m in rows]
+    results = _last_results(db, [m.id for m in rows])
+    return [_to_out(db, m, results) for m in rows]
 
 
 @router.get("/materials/{material_id}")

@@ -10,6 +10,7 @@ import androidx.compose.runtime.produceState
 import app.learnmate.ui.LearnmateApp
 import app.learnmate.ui.firstrun.FirstRunRoute
 import app.learnmate.ui.home.ParentHomeRoute
+import app.learnmate.ui.material.TodaysMaterialRoute
 import app.learnmate.ui.mentor.MentorRoute
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.resolveStartGraph
@@ -41,6 +42,11 @@ class MainActivity : ComponentActivity() {
                         settings,
                         ->
                         ParentHomeRoute(container, start, settings)
+                    }, todaysMaterial = {
+                        back,
+                        cont,
+                        ->
+                        TodaysMaterialRoute(container, back, cont)
                     }, mentor = {
                         back,
                         test,

@@ -1,0 +1,72 @@
+package app.learnmate.ui.material
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import app.learnmate.ui.theme.LearnmateTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-mdpi")
+class TodaysMaterialScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun snap(
+        name: String,
+        state: TodaysMaterialUiState,
+        dark: Boolean = false,
+    ) {
+        compose.setContent { Screen(state, dark) }
+        compose.onRoot().captureRoboImage("src/test/screenshots/material/$name.png")
+    }
+
+    @Composable
+    private fun Screen(
+        s: TodaysMaterialUiState,
+        dark: Boolean,
+    ) = LearnmateTheme(darkTheme = dark) {
+        TodaysMaterialScreen(s, dark, NOW, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    private val main = loadedState()
+    private val empty = loadedState(materials = emptyList(), checked = emptySet())
+    private val none = TodaysMaterialUiState(loading = false, childName = "Omar")
+    private val budget = main.copy(alert = S02Alert.Budget("Monthly AI budget reached. New lessons start again next month."))
+
+    @Test
+    fun mainLight() = snap("mainLight", main)
+
+    @Test
+    fun mainDark() = snap("mainDark", main, dark = true)
+
+    @Test
+    fun emptySubjectLight() = snap("emptySubjectLight", empty)
+
+    @Test
+    fun emptySubjectDark() = snap("emptySubjectDark", empty, dark = true)
+
+    @Test
+    fun noSubjectsLight() = snap("noSubjectsLight", none)
+
+    @Test
+    fun noSubjectsDark() = snap("noSubjectsDark", none, dark = true)
+
+    // Taller, so the alert under the columns is inside the picture.
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun budgetAlertLight() = snap("budgetAlertLight", budget)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun budgetAlertDark() = snap("budgetAlertDark", budget, dark = true)
+
+    @Test
+    fun addSubjectDialogLight() = snap("addSubjectDialogLight", main.copy(addSubjectOpen = true, addSubjectName = "Art"))
+}
