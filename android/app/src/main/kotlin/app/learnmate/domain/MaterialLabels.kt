@@ -8,7 +8,11 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-private const val WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const val WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const val PHOTO_FIX = "This photo is too blurry to read. Retake it in good light with the whole page in view."
+
+/** The server's message when a file had no readable text (`NO_TEXT_MESSAGE` in the ingest pipeline). */
+private const val NO_TEXT_MESSAGE = "No text was found in this material."
 private val Weekday = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
 private val DayMonth = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
@@ -74,4 +78,43 @@ fun subjectEmoji(icon: String): String =
         "book-open" -> "📖"
         "laptop" -> "💻"
         else -> "📘"
+    }
+
+/** "Reading... 2 of 4 pages"; just "Reading..." until the server knows the page count. */
+fun uploadProgressText(
+    pagesRead: Int,
+    pagesTotal: Int?,
+): String =
+    if (pagesTotal != null && pagesTotal > 0) {
+        "Reading... $pagesRead of $pagesTotal ${if (pagesTotal == 1) "page" else "pages"}"
+    } else {
+        "Reading..."
+    }
+
+fun uploadProgress(
+    pagesRead: Int,
+    pagesTotal: Int?,
+): Float = if (pagesTotal == null || pagesTotal <= 0) 0f else (pagesRead.toFloat() / pagesTotal).coerceIn(0f, 1f)
+
+/** Second line of a finished upload row: "Science notes photo". */
+fun uploadMeta(
+    subjectName: String,
+    mime: String,
+): String =
+    when {
+        mime.startsWith("image/") -> "$subjectName notes photo"
+        mime == "application/pdf" -> "$subjectName PDF"
+        mime == WORD_MIME -> "$subjectName Word document"
+        else -> "$subjectName file"
+    }
+
+/** The plain fix shown under a row that couldn't be read. */
+fun couldntReadFix(
+    mimes: List<String>,
+    serverError: String?,
+): String =
+    when {
+        mimes.all { it.startsWith("image/") } && (serverError.isNullOrBlank() || serverError == NO_TEXT_MESSAGE) -> PHOTO_FIX
+        !serverError.isNullOrBlank() -> serverError
+        else -> "Couldn't read this file. Save it again and upload it."
     }

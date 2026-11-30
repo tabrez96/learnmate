@@ -195,6 +195,12 @@ class FakeLearnmateApi : LearnmateApi {
     var material = materialDto()
     var materials = listOf(materialDto())
 
+    /** Chapters text of each upload, null when it was left out. */
+    val uploadChapters = mutableListOf<String?>()
+
+    /** Answers for [material], one per call; once empty, [material] is returned. */
+    val materialPolls = ArrayDeque<MaterialDto>()
+
     /** Per-subject answers for [materials]; a subject not listed gets [materials]. */
     val materialsBySubject = mutableMapOf<Long, List<MaterialDto>>()
 
@@ -463,6 +469,7 @@ class FakeLearnmateApi : LearnmateApi {
     ): MaterialDto {
         hit("uploadMaterial")
         bodies.add(files)
+        uploadChapters += chapters?.let { b -> okio.Buffer().also { b.writeTo(it) }.readUtf8() }
         return material
     }
 
@@ -483,7 +490,7 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun material(id: Long): MaterialDto {
         hit("material")
-        return material
+        return materialPolls.removeFirstOrNull() ?: material
     }
 
     override suspend fun deleteMaterial(id: Long) {

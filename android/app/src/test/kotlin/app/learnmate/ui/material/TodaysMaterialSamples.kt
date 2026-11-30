@@ -55,6 +55,17 @@ fun sampleMaterials(subjectId: Long = 1) =
         ),
     )
 
+fun readingUpload() =
+    UploadRow(
+        1,
+        1,
+        "IMG_2041.jpg",
+        "image/jpeg",
+        MaterialDto(31, 1, "IMG_2041.jpg", "upload", "reading", pagesRead = 2, pagesTotal = 4, createdAt = "2026-11-17T19:59:00"),
+    )
+
+fun failedUpload() = readingUpload().copy(material = readingUpload().material!!.copy(status = "failed", error = null))
+
 fun loadedState(
     materials: List<MaterialDto> = sampleMaterials(),
     checked: Set<Long> = setOf(11),

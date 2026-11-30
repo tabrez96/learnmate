@@ -20,6 +20,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Camera photos are written here by the camera app, then streamed to the server. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.uploads"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/upload_paths" />
+        </provider>
+
         <!-- WorkManager is initialised by LearnmateApplication, which supplies the worker factory. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
