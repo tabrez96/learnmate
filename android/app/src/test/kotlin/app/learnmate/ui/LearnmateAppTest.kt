@@ -145,6 +145,23 @@ class LearnmateAppTest {
         compose.onNodeWithText("S05 Mentor").assertIsDisplayed()
     }
 
+    @org.junit.Test
+    fun startFromHandOverOpensSessionGraph() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(StartGraph.Parent, nav, handOver = { _, started -> GhostButton("Go", started) })
+            }
+        }
+        compose.runOnUiThread { nav.navigate(HandOver) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Go").performClick()
+        compose.onNodeWithText("S04 Session home").assertIsDisplayed()
+        assertTrue(nav.currentBackStack.value.none { it.destination.route == HandOver::class.qualifiedName })
+        pressBack()
+        compose.onNodeWithText("S04 Session home").assertIsDisplayed()
+    }
+
     private fun restoreWith(
         first: StartGraph,
         second: StartGraph,

@@ -9,6 +9,8 @@ import app.learnmate.data.materials.MaterialRepository
 import app.learnmate.data.materials.UploadFile
 import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.subjects.SubjectRepository
+import app.learnmate.ui.handover.HandOverDraft
+import app.learnmate.ui.handover.HandOverDrafts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZonedDateTime
 
 private const val CHAPTERS_LIMIT = 2000
 private const val LINK_LIMIT = 2000
@@ -32,6 +35,8 @@ class TodaysMaterialController(
     private val sessions: SessionRepository,
     private val family: FamilyRepository,
     private val scope: CoroutineScope,
+    private val drafts: HandOverDrafts = HandOverDrafts(),
+    private val now: () -> ZonedDateTime = ZonedDateTime::now,
 ) {
     private val _state = MutableStateFlow(TodaysMaterialUiState())
     val state: StateFlow<TodaysMaterialUiState> = _state.asStateFlow()
@@ -405,33 +410,46 @@ class TodaysMaterialController(
             try {
                 // Leaving S02 must not drop a session the server already created (and its one-time PIN).
                 withContext(NonCancellable) {
-                    sessions.create(
-                        when (s.mode) {
-                            S02Mode.Learn ->
-                                SessionRequestDto(
-                                    subjectId = subjectId,
-                                    type = "learn",
-                                    materialIds = s.checkedReadyIds.sorted(),
-                                    chapterIds = emptyList(),
-                                    questionCount = s.questionCount,
-                                )
-                            S02Mode.TestOnly ->
-                                SessionRequestDto(
-                                    subjectId = subjectId,
-                                    type = "test_only",
-                                    materialIds = emptyList(),
-                                    chapterIds = s.pickedTestChapters.map { it.id }.sorted(),
-                                    questionCount = s.questionCount,
-                                )
-                            S02Mode.Recap ->
-                                SessionRequestDto(
-                                    subjectId = subjectId,
-                                    type = "recap",
-                                    materialIds = emptyList(),
-                                    chapterIds = listOf(s.pickedRecapChapter!!.chapter.id),
-                                    questionCount = RECAP_QUESTIONS,
-                                )
-                        },
+                    val dto =
+                        sessions.create(
+                            when (s.mode) {
+                                S02Mode.Learn ->
+                                    SessionRequestDto(
+                                        subjectId = subjectId,
+                                        type = "learn",
+                                        materialIds = s.checkedReadyIds.sorted(),
+                                        chapterIds = emptyList(),
+                                        questionCount = s.questionCount,
+                                    )
+                                S02Mode.TestOnly ->
+                                    SessionRequestDto(
+                                        subjectId = subjectId,
+                                        type = "test_only",
+                                        materialIds = emptyList(),
+                                        chapterIds = s.pickedTestChapters.map { it.id }.sorted(),
+                                        questionCount = s.questionCount,
+                                    )
+                                S02Mode.Recap ->
+                                    SessionRequestDto(
+                                        subjectId = subjectId,
+                                        type = "recap",
+                                        materialIds = emptyList(),
+                                        chapterIds = listOf(s.pickedRecapChapter!!.chapter.id),
+                                        questionCount = RECAP_QUESTIONS,
+                                    )
+                            },
+                        )
+                    drafts.put(
+                        HandOverDraft(
+                            sessionId = dto.id,
+                            pin = dto.pin,
+                            pinMadeAt = now(),
+                            childName = s.childName,
+                            subjectName = s.selectedSubject?.name ?: "",
+                            type = dto.type,
+                            questionCount = dto.questionCount,
+                            scopeLine = scopeLineFor(s),
+                        ),
                     )
                 }
                 // The session is cached by now; if the screen is gone, don't navigate.
@@ -461,3 +479,10 @@ class TodaysMaterialController(
         }
     }
 }
+
+private fun scopeLineFor(s: TodaysMaterialUiState): String =
+    when (s.mode) {
+        S02Mode.Learn -> s.materials.filter { it.id in s.checkedReadyIds }.joinToString(", ") { it.title }
+        S02Mode.TestOnly -> s.pickedTestChapters.joinToString(", ") { it.name }
+        S02Mode.Recap -> "Recap: " + s.pickedRecapChapter!!.chapter.name
+    }

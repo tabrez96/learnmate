@@ -18,6 +18,7 @@ import app.learnmate.data.materials.UploadFile
 import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.settings.FallbackPasswordCache
 import app.learnmate.data.subjects.SubjectRepository
+import app.learnmate.ui.handover.HandOverDrafts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ class TodaysMaterialControllerTest {
 
     private val job: Job = SupervisorJob()
     private val api = FakeLearnmateApi()
+    private val drafts = HandOverDrafts()
     private lateinit var db: LearnmateDatabase
 
     @Before
@@ -87,6 +89,7 @@ class TodaysMaterialControllerTest {
             SessionRepository(api, db.sessionDao()),
             FamilyRepository(api, cache),
             scope,
+            drafts,
         )
     }
 
@@ -257,6 +260,23 @@ class TodaysMaterialControllerTest {
             assertTrue(c.state.value.canContinue)
             c.toggleMaterial(11)
             assertFalse(c.state.value.canContinue)
+        }
+
+    @Test
+    fun `continue puts the hand over draft`() =
+        runTest {
+            val c = loaded()
+            c.toggleMaterial(11)
+            var done = 0
+            c.continueSession { done++ }
+            runCurrent()
+            withContext(Dispatchers.Default) { withTimeout(5_000) { while (done == 0) delay(10) } }
+            val d = drafts.peek()!!
+            assertEquals(api.withPin.id, d.sessionId)
+            assertEquals(api.withPin.pin, d.pin)
+            assertEquals("Science", d.subjectName)
+            assertEquals("Science notes, chapter 4: Photosynthesis", d.scopeLine)
+            assertEquals("Sam", d.childName)
         }
 
     @Test
