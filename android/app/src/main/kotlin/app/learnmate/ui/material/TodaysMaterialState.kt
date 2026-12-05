@@ -33,6 +33,13 @@ data class TodaysMaterialUiState(
     val checkedMaterialIds: Set<Long> = emptySet(),
     val chaptersText: String = "",
     val uploads: List<UploadRow> = emptyList(),
+    val classroomLink: String = "",
+    /** Signing in to Google or sending the link; the field is read-only meanwhile. */
+    val classroomBusy: Boolean = false,
+    /** The server's message for a link it refused; error tone under the field. */
+    val classroomError: String? = null,
+    /** Google or the school refused access: S02's error state with the upload fallback. */
+    val classroomBlocked: Boolean = false,
     val addSubjectOpen: Boolean = false,
     val addSubjectName: String = "",
     val addSubjectError: String? = null,
@@ -56,7 +63,13 @@ data class UploadRow(
     val material: MaterialDto? = null,
     /** The server refused the file (413/415/422) or the network failed; shown as is. */
     val rejected: String? = null,
+    /** Added from a Classroom link; the row is only created once the server accepted the link, so it is never [rejected]. */
+    val classroom: Boolean = false,
 )
+
+const val CLASSROOM_BLOCKED =
+    "Your school doesn't allow Learnmate to open Classroom. Download the file from Classroom and add it above instead."
+const val CLASSROOM_ROW_NAME = "Google Classroom link"
 
 val UploadRow.failed get() = rejected != null || material?.status == "failed"
 val UploadRow.ready get() = material?.status == "ready"

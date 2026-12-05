@@ -113,10 +113,10 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.work.runtime.ktx)
+    implementation(libs.play.services.auth)
     ksp(libs.room.compiler)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
-    debugImplementation(libs.play.services.auth)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

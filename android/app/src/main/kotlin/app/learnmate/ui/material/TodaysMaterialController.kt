@@ -3,6 +3,7 @@ package app.learnmate.ui.material
 import app.learnmate.data.api.ApiError
 import app.learnmate.data.api.MaterialDto
 import app.learnmate.data.api.SessionRequestDto
+import app.learnmate.data.classroom.ClassroomAuthResult
 import app.learnmate.data.family.FamilyRepository
 import app.learnmate.data.materials.MaterialRepository
 import app.learnmate.data.materials.UploadFile
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val CHAPTERS_LIMIT = 2000
+private const val LINK_LIMIT = 2000
 private val QUESTION_COUNTS = listOf(5, 10, 15)
 private const val POLL_MS = 2_000L
 
@@ -46,7 +48,10 @@ class TodaysMaterialController(
             try {
                 val list = subjects.list()
                 val queued = pendingUploads.toList().also { pendingUploads.clear() }
-                val wanted = queued.firstNotNullOfOrNull { p -> p.subjectId?.takeIf { id -> list.any { it.id == id } } }
+                val queuedLinks = pendingLinks.toList().also { pendingLinks.clear() }
+                val wanted =
+                    (queued.map { it.subjectId } + queuedLinks.map { it.subjectId })
+                        .firstNotNullOfOrNull { id -> id?.takeIf { list.any { s -> s.id == id } } }
                 val current = _state.value.selectedSubjectId
                 val picked = wanted ?: current?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id
                 val restored = queued.firstOrNull()?.chapters
@@ -61,6 +66,7 @@ class TodaysMaterialController(
                 }
                 if (picked != null) loadMaterials(picked)
                 queued.forEach { upload(it.files, it.subjectId, it.chapters) }
+                queuedLinks.forEach { addClassroom(it.link, it.accessToken, it.subjectId, it.chapters) }
             } catch (_: ApiError) {
                 _state.update { it.copy(loading = false, loadFailed = true, childName = childName) }
             }
@@ -82,6 +88,8 @@ class TodaysMaterialController(
                 recapChapterId = null,
                 materials = emptyList(),
                 materialsFailed = false,
+                classroomError = null,
+                classroomBlocked = false,
                 alert = null,
             )
         }
@@ -223,6 +231,15 @@ class TodaysMaterialController(
                 return
             }
         setRow(key) { it.copy(material = m) }
+        follow(key, m)
+    }
+
+    /** Polls a material the server is still reading and ticks it when ready. */
+    private suspend fun follow(
+        key: Long,
+        first: MaterialDto,
+    ) {
+        var m = first
         while (m.status == "reading") {
             delay(POLL_MS)
             m =
@@ -237,6 +254,85 @@ class TodaysMaterialController(
             setRow(key) { it.copy(material = m) }
         }
         if (m.status == "ready") onReady(m)
+    }
+
+    fun setClassroomLink(text: String) =
+        _state.update { it.copy(classroomLink = text.take(LINK_LIMIT), classroomError = null, classroomBlocked = false) }
+
+    /** True when the link may be sent now; the screen then asks Google for a token. */
+    fun startClassroom(): Boolean {
+        val s = _state.value
+        if (s.classroomBusy || s.classroomLink.isBlank() || s.selectedSubjectId == null) return false
+        _state.update { it.copy(classroomBusy = true, classroomError = null, classroomBlocked = false, alert = null) }
+        return true
+    }
+
+    fun onClassroomAuth(
+        result: ClassroomAuthResult,
+        link: String,
+        subjectId: Long?,
+        chapters: String?,
+    ) {
+        if (result is ClassroomAuthResult.Granted) {
+            addClassroom(link, result.accessToken, subjectId, chapters)
+        } else {
+            _state.update { it.copy(classroomBusy = false, classroomBlocked = true) }
+        }
+    }
+
+    // Plain class, not a data class, so the token never prints.
+    private class PendingLink(
+        val link: String,
+        val accessToken: String,
+        val subjectId: Long?,
+        val chapters: String?,
+    )
+
+    private val pendingLinks = mutableListOf<PendingLink>()
+
+    private fun classroomFailed(change: (TodaysMaterialUiState) -> TodaysMaterialUiState) =
+        _state.update { change(it.copy(classroomBusy = false)) }
+
+    private fun addClassroom(
+        link: String,
+        accessToken: String,
+        subjectId: Long?,
+        chapters: String?,
+    ) {
+        val s = _state.value
+        if (s.subjects.isEmpty()) {
+            if (subjectId != null) pendingLinks += PendingLink(link, accessToken, subjectId, chapters)
+            return
+        }
+        val target = subjectId?.takeIf { id -> s.subjects.any { it.id == id } } ?: s.selectedSubjectId
+        if (target == null) {
+            classroomFailed { it }
+            return
+        }
+        _state.update { it.copy(classroomBusy = true) }
+        scope.launch {
+            val m =
+                try {
+                    materials.addFromClassroom(target, link, accessToken, chapters = chapters ?: _state.value.chaptersText)
+                } catch (e: ApiError.BudgetReached) {
+                    classroomFailed { it.copy(alert = S02Alert.Budget(e.detail)) }
+                    return@launch
+                } catch (e: ApiError.Server) {
+                    // 403 (classroom_access_denied) also covers one unreadable post or Drive file, so show the
+                    // server's message; only a refused sign-in shows the school warning.
+                    classroomFailed { it.copy(classroomError = e.detail) }
+                    return@launch
+                } catch (_: ApiError.Network) {
+                    classroomFailed { it.copy(classroomError = "Couldn't reach the server. Check the connection and try again.") }
+                    return@launch
+                } catch (e: ApiError) {
+                    classroomFailed { it.copy(classroomError = e.message ?: "Couldn't add this link. Try again.") }
+                    return@launch
+                }
+            val row = UploadRow(++uploadKey, target, CLASSROOM_ROW_NAME, "", material = m, classroom = true)
+            _state.update { it.copy(uploads = it.uploads + row, classroomBusy = false, classroomLink = "", classroomError = null) }
+            follow(row.key, m)
+        }
     }
 
     private fun onReady(m: MaterialDto) =

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +53,7 @@ import androidx.core.content.FileProvider
 import app.learnmate.AppContainer
 import app.learnmate.data.api.ChapterDto
 import app.learnmate.data.api.MaterialDto
+import app.learnmate.data.classroom.ClassroomAuthResult
 import app.learnmate.data.materials.uploadFile
 import app.learnmate.data.settings.Appearance
 import app.learnmate.domain.WORD_MIME
@@ -118,6 +123,8 @@ fun TodaysMaterialScreen(
     onToggleChapter: (Long) -> Unit,
     onPickRecapChapter: (Long) -> Unit,
     onQuestionCountChange: (Int) -> Unit,
+    onClassroomLinkChange: (String) -> Unit = {},
+    onAddClassroomLink: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LearnmateTheme.colors
@@ -156,6 +163,8 @@ fun TodaysMaterialScreen(
                             onPickRecapChapter,
                             onQuestionCountChange,
                             onContinue,
+                            onClassroomLinkChange,
+                            onAddClassroomLink,
                         ),
                     )
                     state.alert?.let { Alert(it) }
@@ -209,6 +218,8 @@ private class BodyActions(
     val onPickRecapChapter: (Long) -> Unit,
     val onQuestionCountChange: (Int) -> Unit,
     val onContinue: () -> Unit,
+    val onClassroomLinkChange: (String) -> Unit,
+    val onAddClassroomLink: () -> Unit,
 )
 
 @Composable
@@ -245,7 +256,16 @@ private fun Body(
         when (state.mode) {
             S02Mode.Learn -> {
                 MaterialCard(state, subject.name, now, a.onToggleMaterial, a.onRetry, Modifier.weight(1f))
-                AddMaterialCard(state, subject.name, a.onChaptersChange, a.onTakePhoto, a.onChooseFiles, Modifier.weight(1f))
+                AddMaterialCard(
+                    state,
+                    subject.name,
+                    a.onChaptersChange,
+                    a.onTakePhoto,
+                    a.onChooseFiles,
+                    a.onClassroomLinkChange,
+                    a.onAddClassroomLink,
+                    Modifier.weight(1f),
+                )
             }
             else -> {
                 val empty = state.nothingToTest && !state.materialsLoading && !state.materialsFailed
@@ -480,13 +500,14 @@ private fun AddMaterialCard(
     onChaptersChange: (String) -> Unit,
     onTakePhoto: () -> Unit,
     onChooseFiles: () -> Unit,
+    onClassroomLinkChange: (String) -> Unit,
+    onAddClassroomLink: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = LearnmateTheme.colors
     var menuOpen by remember { mutableStateOf(false) }
     LearnmateCard(modifier) {
         CardTitle("Add new $subjectName material")
-        // The Classroom link is drawn only; a later change wires it.
         Column(
             Modifier
                 .fillMaxWidth()
@@ -546,15 +567,39 @@ private fun AddMaterialCard(
         }
         FieldLabel("Google Classroom link")
         OutlinedTextField(
-            value = "",
-            onValueChange = {},
-            Modifier.fillMaxWidth(),
-            readOnly = true,
+            value = state.classroomLink,
+            onValueChange = onClassroomLinkChange,
+            Modifier.fillMaxWidth().testTag("classroom-link"),
+            readOnly = state.classroomBusy,
             singleLine = true,
+            isError = state.classroomError != null,
             placeholder = { Text("Paste a class or assignment link", color = colors.inkSoft) },
+            trailingIcon =
+                when {
+                    state.classroomBusy -> {
+                        {
+                            Text(
+                                "Adding...",
+                                Modifier.padding(end = 16.dp),
+                                color = colors.inkSoft,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    state.classroomLink.isNotBlank() && !state.classroomBlocked -> {
+                        { GhostButton("Add", onAddClassroomLink, Modifier.testTag("classroom-add")) }
+                    }
+                    else -> null
+                },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { onAddClassroomLink() }),
             shape = LearnmateShapes.input,
             colors = learnmateFieldColors(),
         )
+        state.classroomError?.let { LearnmateAlert(it, AlertTone.Error, Modifier.fillMaxWidth().testTag("classroom-error")) }
+        if (state.classroomBlocked) {
+            LearnmateAlert(CLASSROOM_BLOCKED, AlertTone.Warning, Modifier.fillMaxWidth().testTag("classroom-blocked"))
+        }
         FieldLabel("Chapters to focus on (optional)")
         OutlinedTextField(
             value = state.chaptersText,
@@ -586,7 +631,7 @@ private fun UploadRowView(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            fileTypeBadge("upload", listOf(row.mimeType)),
+            if (row.classroom) fileTypeBadge("classroom", emptyList()) else fileTypeBadge("upload", listOf(row.mimeType)),
             Modifier
                 .width(44.dp)
                 .background(colors.blueTint, RoundedCornerShape(8.dp))
@@ -597,14 +642,19 @@ private fun UploadRowView(
         )
         Column(Modifier.weight(1f)) {
             Text(
-                row.fileName,
+                if (row.classroom) m?.title ?: row.fileName else row.fileName,
                 color = colors.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
             )
             when {
-                !reading -> Text(uploadMeta(subjectName, row.mimeType), color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
+                !reading ->
+                    Text(
+                        if (row.classroom) "$subjectName from Google Classroom" else uploadMeta(subjectName, row.mimeType),
+                        color = colors.inkSoft,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 m == null -> {
                     Text("Uploading...", color = colors.inkSoft, style = MaterialTheme.typography.bodySmall)
                     LearnmateProgressBar(0f, Modifier.padding(top = 6.dp))
@@ -704,6 +754,12 @@ fun TodaysMaterialRoute(
     // Saved when a picker opens: the activity may be recreated before the result comes back.
     var pendingSubject by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingChapters by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLink by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Consent keeps its own snapshot: file pickers overwrite the pending values above.
+    var consentSubject by rememberSaveable { mutableStateOf<Long?>(null) }
+    var consentChapters by rememberSaveable { mutableStateOf<String?>(null) }
+    val authorizer = container.classroomAuthorizer
     val controller =
         remember {
             TodaysMaterialController(
@@ -723,6 +779,11 @@ fun TodaysMaterialRoute(
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
             val uri = photoUri
             if (saved && uri != null) controller.upload(listOf(resolver.uploadFile(uri)), pendingSubject, pendingChapters)
+        }
+    val consent =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+            val link = pendingLink ?: return@rememberLauncherForActivityResult
+            controller.onClassroomAuth(authorizer.fromConsent(res.resultCode, res.data), link, consentSubject, consentChapters)
         }
     val state by controller.state.collectAsState()
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
@@ -764,5 +825,29 @@ fun TodaysMaterialRoute(
         onToggleChapter = controller::toggleChapter,
         onPickRecapChapter = controller::pickRecapChapter,
         onQuestionCountChange = controller::setQuestionCount,
+        onClassroomLinkChange = controller::setClassroomLink,
+        onAddClassroomLink = {
+            val s = controller.state.value
+            if (controller.startClassroom()) {
+                val link = s.classroomLink.trim()
+                pendingLink = link
+                // Locals: the picker may overwrite the pending values while authorize() runs.
+                val subject = s.selectedSubjectId
+                val chapters = s.chaptersText
+                consentSubject = subject
+                consentChapters = chapters
+                scope.launch {
+                    when (val r = authorizer.authorize()) {
+                        is ClassroomAuthResult.NeedsConsent ->
+                            try {
+                                consent.launch(r.request)
+                            } catch (_: ActivityNotFoundException) {
+                                controller.onClassroomAuth(ClassroomAuthResult.Blocked, link, subject, chapters)
+                            }
+                        else -> controller.onClassroomAuth(r, link, subject, chapters)
+                    }
+                }
+            }
+        },
     )
 }

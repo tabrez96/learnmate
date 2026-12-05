@@ -82,6 +82,29 @@ class TodaysMaterialScreenshotTest {
     @Config(qualifiers = "w1280dp-h1000dp-mdpi")
     fun uploadFailedDark() = snap("uploadFailedDark", failedState, dark = true)
 
+    private val classroomBlocked = failedState.copy(classroomLink = "https://classroom.google.com/c/NjQ1MjE", classroomBlocked = true)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun classroomBlockedLight() = snap("classroomBlockedLight", classroomBlocked)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun classroomBlockedDark() = snap("classroomBlockedDark", classroomBlocked, dark = true)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun classroomInvalidLight() =
+        snap(
+            "classroomInvalidLight",
+            failedState.copy(
+                classroomLink = "https://classroom.google.com/c/NjQ1MjE",
+                classroomError =
+                    "This isn't a Google Classroom assignment or material link. " +
+                        "Open the post in Classroom, copy its link and paste it here.",
+            ),
+        )
+
     @Test
     fun addSubjectDialogLight() = snap("addSubjectDialogLight", main.copy(addSubjectOpen = true, addSubjectName = "Art"))
 
