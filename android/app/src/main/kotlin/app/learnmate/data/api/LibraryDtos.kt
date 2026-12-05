@@ -74,7 +74,10 @@ data class ClassroomRequestDto(
     @SerialName("access_token") val accessToken: String,
     val title: String? = null,
     val chapters: String? = null,
-)
+) {
+    // The token must never reach logs or crash reports.
+    override fun toString() = "ClassroomRequestDto(link=$link, accessToken=hidden, title=$title, chapters=$chapters)"
+}
 
 @Serializable
 data class ExamDto(

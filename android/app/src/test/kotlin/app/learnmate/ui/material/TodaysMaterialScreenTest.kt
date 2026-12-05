@@ -4,14 +4,18 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import app.learnmate.domain.PHOTO_FIX
 import app.learnmate.ui.theme.LearnmateTheme
 import org.junit.Assert.assertEquals
@@ -194,5 +198,91 @@ class TodaysMaterialScreenTest {
         show(mathsState(S02Mode.Recap).copy(recapChapterId = 201))
         compose.onNodeWithTag("recap-suggestion").assertExists()
         compose.onNodeWithTag("continue").assertIsEnabled()
+    }
+
+    private fun showClassroom(
+        state: TodaysMaterialUiState,
+        onChange: (String) -> Unit = {},
+        onAdd: () -> Unit = {},
+    ) {
+        compose.setContent {
+            LearnmateTheme {
+                TodaysMaterialScreen(
+                    state,
+                    false,
+                    NOW,
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    onClassroomLinkChange = onChange,
+                    onAddClassroomLink = onAdd,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `typing a classroom link reports each change`() {
+        val typed = mutableListOf<String>()
+        showClassroom(loadedState(), onChange = { typed += it })
+        compose.onNodeWithTag("classroom-link").performScrollTo().performTextInput("abc")
+        assertEquals(listOf("abc"), typed)
+    }
+
+    @Test
+    fun `Add and the Go key add the link`() {
+        var adds = 0
+        showClassroom(loadedState().copy(classroomLink = "https://classroom.google.com/c/x"), onAdd = { adds++ })
+        compose.onNodeWithTag("classroom-add").performScrollTo().performClick()
+        compose.onNodeWithTag("classroom-link").performImeAction()
+        assertEquals(2, adds)
+    }
+
+    @Test
+    fun `classroom error shows the server message`() {
+        showClassroom(loadedState().copy(classroomLink = "x", classroomError = "Link is not a Classroom post."))
+        compose.onNodeWithTag("classroom-error").performScrollTo().assertTextContains("Link is not a Classroom post.")
+    }
+
+    @Test
+    fun `blocked state shows the upload fallback and hides Add`() {
+        showClassroom(loadedState().copy(classroomLink = "x", classroomBlocked = true))
+        compose.onNodeWithTag("classroom-blocked").performScrollTo().assertTextContains(CLASSROOM_BLOCKED)
+        compose.onAllNodesWithTag("classroom-add").assertCountEquals(0)
+    }
+
+    @Test
+    fun `busy link shows Adding and no Add button`() {
+        showClassroom(loadedState().copy(classroomLink = "x", classroomBusy = true))
+        compose.onNodeWithText("Adding...").performScrollTo().assertExists()
+        compose.onAllNodesWithTag("classroom-add").assertCountEquals(0)
+    }
+
+    @Test
+    fun `classroom reading row shows CLS and the material title`() {
+        val row =
+            readingUpload().copy(
+                fileName = CLASSROOM_ROW_NAME,
+                classroom = true,
+                material = readingUpload().material!!.copy(kind = "classroom", title = "Photosynthesis worksheet"),
+            )
+        showClassroom(loadedState().copy(uploads = listOf(row)))
+        compose.onAllNodesWithText("CLS").assertCountEquals(2) // the library row and the new Classroom row
+        compose.onNodeWithText("Photosynthesis worksheet").assertExists()
+        compose.onNodeWithText("Reading...").assertExists()
     }
 }

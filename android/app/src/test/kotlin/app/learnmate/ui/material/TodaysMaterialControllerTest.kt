@@ -5,10 +5,12 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.learnmate.data.api.BUDGET_BODY
+import app.learnmate.data.api.ClassroomRequestDto
 import app.learnmate.data.api.FakeLearnmateApi
 import app.learnmate.data.api.SubjectDto
 import app.learnmate.data.api.httpError
 import app.learnmate.data.api.materialDto
+import app.learnmate.data.classroom.ClassroomAuthResult
 import app.learnmate.data.db.LearnmateDatabase
 import app.learnmate.data.family.FamilyRepository
 import app.learnmate.data.materials.MaterialRepository
@@ -792,5 +794,194 @@ class TodaysMaterialControllerTest {
             assertEquals(10, c.state.value.questionCount)
             c.setQuestionCount(5)
             assertEquals(5, c.state.value.questionCount)
+        }
+
+    private val invalidLink =
+        "This isn't a Google Classroom assignment or material link. Open the post in Classroom, copy its link and paste it here."
+    private val link = "https://classroom.google.com/c/NjQ1MjE/a/NjQ1/details"
+
+    private fun classroomMaterial(status: String) = upload(status).copy(kind = "classroom", title = "Photosynthesis worksheet")
+
+    private fun TodaysMaterialController.addLink(
+        token: String = "tok-123",
+        subjectId: Long? = null,
+    ) {
+        setClassroomLink(link)
+        assertTrue(startClassroom())
+        onClassroomAuth(ClassroomAuthResult.Granted(token), link, subjectId, null)
+    }
+
+    @Test
+    fun `classroom link is sent once with the token and the picked subject`() =
+        runTest {
+            api.material = classroomMaterial("ready")
+            val c = loaded()
+            c.setChapters("Chapter 4")
+            c.addLink(subjectId = 1)
+            runCurrent()
+            assertEquals(1, api.calls.count { it == "addClassroomMaterial" })
+            assertEquals(ClassroomRequestDto(link, "tok-123", null, "Chapter 4"), api.bodies.single())
+        }
+
+    @Test
+    fun `accepted classroom link becomes a reading row and is ticked when ready`() =
+        runTest {
+            api.material = classroomMaterial("reading")
+            api.materialPolls += classroomMaterial("ready")
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            val row =
+                c.state.value.uploads
+                    .single()
+            assertTrue(row.classroom)
+            assertEquals("", c.state.value.classroomLink)
+            assertFalse(c.state.value.classroomBusy)
+            assertFalse(c.state.value.canContinue)
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(31L in c.state.value.checkedMaterialIds)
+            assertTrue(c.state.value.canContinue)
+        }
+
+    @Test
+    fun `invalid classroom link shows the server's message`() =
+        runTest {
+            api.failures["addClassroomMaterial"] =
+                httpError(422, """{"error":"classroom_link_invalid","detail":"$invalidLink"}""")
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            assertEquals(invalidLink, c.state.value.classroomError)
+            assertTrue(
+                c.state.value.uploads
+                    .isEmpty(),
+            )
+            assertFalse(c.state.value.classroomBusy)
+            assertFalse(
+                c.state.value
+                    .toString()
+                    .contains("tok-123"),
+            )
+        }
+
+    @Test
+    fun `blocked sign-in shows the blocked state and sends nothing`() =
+        runTest {
+            val c = loaded()
+            c.setClassroomLink(link)
+            assertTrue(c.startClassroom())
+            c.onClassroomAuth(ClassroomAuthResult.Blocked, link, 1, null)
+            runCurrent()
+            assertTrue(c.state.value.classroomBlocked)
+            assertFalse(c.state.value.classroomBusy)
+            assertFalse(api.calls.contains("addClassroomMaterial"))
+        }
+
+    @Test
+    fun `access denied from the server shows its message, not the school warning`() =
+        runTest {
+            api.failures["addClassroomMaterial"] =
+                httpError(403, """{"error":"classroom_access_denied","detail":"Google refused access."}""")
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            assertEquals("Google refused access.", c.state.value.classroomError)
+            assertFalse(c.state.value.classroomBlocked)
+            assertFalse(c.state.value.classroomBusy)
+        }
+
+    @Test
+    fun `lost connection while adding a link says so`() =
+        runTest {
+            api.failures["addClassroomMaterial"] = java.io.IOException("down")
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            assertEquals("Couldn't reach the server. Check the connection and try again.", c.state.value.classroomError)
+        }
+
+    @Test
+    fun `editing the link clears the error and blocked state`() =
+        runTest {
+            val c = loaded()
+            c.setClassroomLink(link)
+            c.startClassroom()
+            c.onClassroomAuth(ClassroomAuthResult.Blocked, link, 1, null)
+            c.setClassroomLink(link + "x")
+            assertFalse(c.state.value.classroomBlocked)
+            assertNull(c.state.value.classroomError)
+            c.setClassroomLink("x".repeat(2500))
+            assertEquals(2000, c.state.value.classroomLink.length)
+        }
+
+    @Test
+    fun `changing the subject clears the classroom error but keeps the link`() =
+        runTest {
+            val c = loaded()
+            c.setClassroomLink(link)
+            c.startClassroom()
+            c.onClassroomAuth(ClassroomAuthResult.Blocked, link, 1, null)
+            c.selectSubject(2)
+            assertFalse(c.state.value.classroomBlocked)
+            assertEquals(link, c.state.value.classroomLink)
+        }
+
+    @Test
+    fun `startClassroom ignores a blank link and a second tap while busy`() =
+        runTest {
+            val c = loaded()
+            assertFalse(c.startClassroom())
+            c.setClassroomLink("   ")
+            assertFalse(c.startClassroom())
+            c.setClassroomLink(link)
+            assertTrue(c.startClassroom())
+            assertTrue(c.state.value.classroomBusy)
+            assertFalse(c.startClassroom())
+        }
+
+    @Test
+    fun `budget reached while adding a link shows the budget alert`() =
+        runTest {
+            api.failures["addClassroomMaterial"] = httpError(409, BUDGET_BODY)
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            assertEquals(S02Alert.Budget("Monthly AI budget reached"), c.state.value.alert)
+            assertFalse(c.state.value.classroomBusy)
+        }
+
+    @Test
+    fun `token is not kept in state`() =
+        runTest {
+            api.material = classroomMaterial("ready")
+            val c = loaded()
+            c.addLink()
+            runCurrent()
+            assertFalse(
+                c.state.value
+                    .toString()
+                    .contains("tok-123"),
+            )
+        }
+
+    @Test
+    fun `link added before subjects load is sent after load`() =
+        runTest {
+            api.material = classroomMaterial("ready").copy(subjectId = 2)
+            val c = controller()
+            c.onClassroomAuth(ClassroomAuthResult.Granted("tok-123"), link, 2, null)
+            runCurrent()
+            assertFalse(api.calls.contains("addClassroomMaterial"))
+            c.load()
+            runCurrent()
+            assertEquals(1, api.calls.count { it == "addClassroomMaterial" })
+            assertEquals(2L, c.state.value.selectedSubjectId)
+            assertEquals(
+                2L,
+                c.state.value.uploads
+                    .single()
+                    .subjectId,
+            )
         }
 }

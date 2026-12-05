@@ -8,6 +8,8 @@ import androidx.work.WorkManager
 import app.learnmate.data.api.createLearnmateApi
 import app.learnmate.data.assess.AssessRepository
 import app.learnmate.data.budget.BudgetRepository
+import app.learnmate.data.classroom.ClassroomAuthorizer
+import app.learnmate.data.classroom.GoogleClassroomAuthorizer
 import app.learnmate.data.db.LearnmateDatabase
 import app.learnmate.data.exams.ExamRepository
 import app.learnmate.data.family.FamilyRepository
@@ -59,6 +61,7 @@ class AppContainer(
     val familyRepository by lazy { FamilyRepository(api, fallbackPasswordCache) }
     val subjectRepository by lazy { SubjectRepository(api) }
     val materialRepository by lazy { MaterialRepository(api) }
+    val classroomAuthorizer: ClassroomAuthorizer by lazy { GoogleClassroomAuthorizer(appContext) }
     val examRepository by lazy { ExamRepository(api) }
     val planRepository by lazy { PlanRepository(api) }
     val mentorRepository by lazy { MentorRepository(api) }
