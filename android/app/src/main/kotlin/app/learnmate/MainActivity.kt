@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import app.learnmate.ui.LearnmateApp
 import app.learnmate.ui.firstrun.FirstRunRoute
+import app.learnmate.ui.handover.HandOverRoute
 import app.learnmate.ui.home.ParentHomeRoute
 import app.learnmate.ui.material.TodaysMaterialRoute
 import app.learnmate.ui.mentor.MentorRoute
@@ -48,7 +49,14 @@ class MainActivity : ComponentActivity() {
                         cont,
                         ->
                         TodaysMaterialRoute(container, back, cont)
-                    }, settings = { back -> SettingsRoute(container, back) }, mentor = {
+                    }, handOver = {
+                        back,
+                        started,
+                        ->
+                        HandOverRoute(container, back, started)
+                    }, settings = { back ->
+                        SettingsRoute(container, back)
+                    }, mentor = {
                         back,
                         test,
                         ->

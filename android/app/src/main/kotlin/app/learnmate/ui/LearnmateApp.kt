@@ -40,6 +40,7 @@ fun LearnmateApp(
         onBack: () -> Unit,
         onContinue: () -> Unit,
     ) -> Unit = { _, _ -> PlaceholderScreen("S02", "Today's material") },
+    handOver: @Composable (onBack: () -> Unit, onStarted: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S03", "Hand over") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
     settings: @Composable (onBack: () -> Unit) -> Unit = { PlaceholderScreen("S09", "Settings") },
 ) {
@@ -56,7 +57,13 @@ fun LearnmateApp(
                     parentHome({ navController.navigate(TodaysMaterial) }, { navController.navigate(Settings) })
                 }
                 composable<TodaysMaterial> { todaysMaterial({ navController.popBackStack() }, { navController.navigate(HandOver) }) }
-                composable<HandOver> { PlaceholderScreen("S03", "Hand over") }
+                composable<HandOver> {
+                    handOver(
+                        { navController.popBackStack() },
+                        // The parent graph leaves the back stack, so Back on S04 can never return to S03 and its PIN.
+                        { navController.navigate(SessionGraph) { popUpTo<ParentGraph> { inclusive = true } } },
+                    )
+                }
                 composable<Settings> { settings { navController.popBackStack() } }
             }
             navigation<SessionGraph>(startDestination = SessionHome) {

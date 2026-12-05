@@ -26,6 +26,7 @@ import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.settings.AppearanceRepository
 import app.learnmate.data.settings.FallbackPasswordCache
 import app.learnmate.data.subjects.SubjectRepository
+import app.learnmate.ui.handover.HandOverDrafts
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -39,6 +40,9 @@ class AppContainer(
 
     val appearanceRepository = AppearanceRepository(appContext.settingsDataStore)
     val fallbackPasswordCache = FallbackPasswordCache(appContext.settingsDataStore)
+
+    /** The new session's PIN on its way from S02 to S03; memory only. */
+    val handOverDrafts = HandOverDrafts()
 
     /** A tick for every touch or key press; feeds the inactivity timer. */
     val userActivity = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)

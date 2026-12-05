@@ -768,6 +768,7 @@ fun TodaysMaterialRoute(
                 container.sessionRepository,
                 container.familyRepository,
                 scope,
+                container.handOverDrafts,
             )
         }
     LaunchedEffect(controller) { controller.load() }
