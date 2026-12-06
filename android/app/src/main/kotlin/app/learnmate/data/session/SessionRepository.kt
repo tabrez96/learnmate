@@ -12,6 +12,8 @@ import app.learnmate.data.api.SessionWithPinDto
 import app.learnmate.data.api.apiCall
 import app.learnmate.data.db.CurrentSessionEntity
 import app.learnmate.data.db.SessionDao
+import app.learnmate.domain.PinPadState
+import app.learnmate.domain.parseServerInstant
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
@@ -75,6 +77,22 @@ class SessionRepository(
     }
 
     suspend fun resendPin(id: Long): ResendDto = apiCall { api.resendPin(id) }
+
+    /** The pad state the server holds for this session; null when it can't be read (offline) or it is another session. */
+    suspend fun pinStatus(
+        id: Long,
+        now: Instant,
+    ): PinPadState? {
+        val dto =
+            try {
+                apiCall { api.currentSession() }
+            } catch (_: ApiError) {
+                return null
+            }
+        if (dto.id != id) return null
+        val lockedUntil = dto.pinLockedUntil?.let(::parseServerInstant)?.takeIf { it > now }
+        return PinPadState.restored(dto.wrongPins, dto.fallbackAvailable, lockedUntil)
+    }
 
     suspend fun saveProgress(
         stepIndex: Int,

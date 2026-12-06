@@ -134,4 +134,20 @@ class PinPadTest {
         assertEquals("0:00", countdown((-5).seconds))
         assertEquals("0:09", countdown(9.seconds))
     }
+
+    @Test
+    fun `restored gives a fresh set of tries after each lockout`() {
+        assertEquals(5, PinPadState.restored(0, false, null).triesLeft)
+        assertEquals(2, PinPadState.restored(3, false, null).triesLeft)
+        assertEquals(5, PinPadState.restored(5, true, now).triesLeft)
+        assertEquals(3, PinPadState.restored(7, true, null).triesLeft)
+        assertEquals(now, PinPadState.restored(5, true, now).lockedUntil)
+    }
+
+    @Test
+    fun `restored shows the fallback after 3 wrong PINs`() {
+        assertFalse(PinPadState.restored(2, false, null).fallbackAvailable)
+        assertTrue(PinPadState.restored(3, false, null).fallbackAvailable)
+        assertTrue(PinPadState.restored(0, true, null).fallbackAvailable)
+    }
 }

@@ -84,6 +84,23 @@ data class PinPadState(
 
     /** After a correct PIN or a network error. */
     fun cleared(): PinPadState = copy(digits = "")
+
+    companion object {
+        /** Rebuilds the pad from the server's session fields, using the server's rule: each lockout gives a fresh set of tries. */
+        fun restored(
+            wrongPins: Int,
+            fallbackAvailable: Boolean,
+            lockedUntil: Instant?,
+            rules: PinRules = PinRules(),
+        ): PinPadState =
+            PinPadState(
+                wrongCount = wrongPins,
+                triesLeft = rules.maxWrong - (wrongPins % rules.maxWrong),
+                fallbackAvailable = fallbackAvailable || wrongPins >= rules.wrongBeforeFallback,
+                lockedUntil = lockedUntil,
+                rules = rules,
+            )
+    }
 }
 
 sealed interface PinNotice {
