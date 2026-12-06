@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import app.learnmate.ui.LearnmateApp
 import app.learnmate.ui.firstrun.FirstRunRoute
+import app.learnmate.ui.gradedtest.TestRoute
 import app.learnmate.ui.handover.HandOverRoute
 import app.learnmate.ui.home.ParentHomeRoute
 import app.learnmate.ui.material.TodaysMaterialRoute
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
                         test,
                         ->
                         MentorRoute(container, back, test)
+                    }, test = { finished ->
+                        TestRoute(container, finished)
                     })
                 }
             }
