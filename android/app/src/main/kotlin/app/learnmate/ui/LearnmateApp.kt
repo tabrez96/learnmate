@@ -50,6 +50,7 @@ fun LearnmateApp(
         onDone: (testMissed: Boolean) -> Unit,
     ) -> Unit = { _, _, _ -> PlaceholderScreen("S04", "Session home") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
+    test: @Composable (onFinished: () -> Unit) -> Unit = { PlaceholderScreen("S06", "Test") },
     endSession: @Composable (testMissed: Boolean) -> Unit = { missed ->
         PlaceholderScreen("S08", "End session", if (missed) MISSED_TEST_NOTE else null)
     },
@@ -86,7 +87,10 @@ fun LearnmateApp(
                     )
                 }
                 sessionScreen<Mentor> { mentor({ navController.popBackStack() }, { navController.navigate(Test) }) }
-                sessionScreen<Test> { PlaceholderScreen("S06", "Test") }
+                sessionScreen<Test> {
+                    // S06 leaves the back stack so a finished test can't be reopened.
+                    test { navController.navigate(TestResult) { popUpTo<Test> { inclusive = true } } }
+                }
                 sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
                 sessionScreen<EndSession> { endSession(it.toRoute<EndSession>().testMissed) }
                 sessionScreen<SessionLocked> { PlaceholderScreen("S11", "Session locked") }

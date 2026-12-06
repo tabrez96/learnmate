@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -144,6 +145,32 @@ class LearnmateAppTest {
         compose.waitForIdle()
         pressBack()
         compose.onNodeWithText("S05 Mentor").assertIsDisplayed()
+    }
+
+    @org.junit.Test
+    fun testSlotFinishOpensTestResult() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(StartGraph.Session, nav, test = { finished -> GhostButton("Finish", finished) })
+            }
+        }
+        compose.runOnUiThread { nav.navigate(Test) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Finish").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("S07 Test result").assertIsDisplayed()
+        assertFalse(nav.currentBackStack.value.any { it.destination.hasRoute<Test>() })
+    }
+
+    @org.junit.Test
+    fun backDoesNothingOnTest() {
+        launch(StartGraph.Session)
+        compose.runOnUiThread { nav.navigate(Test) }
+        compose.waitForIdle()
+        pressBack()
+        compose.onNodeWithText("S06 Test").assertIsDisplayed()
+        assertFalse(compose.activity.isFinishing)
     }
 
     @org.junit.Test

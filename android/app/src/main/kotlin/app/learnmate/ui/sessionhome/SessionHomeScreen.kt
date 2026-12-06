@@ -20,9 +20,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +50,7 @@ import app.learnmate.domain.nextLevelLine
 import app.learnmate.domain.pointsChip
 import app.learnmate.domain.primaryAction
 import app.learnmate.domain.primaryLabel
+import app.learnmate.domain.resumesTest
 import app.learnmate.domain.stepState
 import app.learnmate.domain.stepSubtitle
 import app.learnmate.domain.stepTitle
@@ -402,6 +406,15 @@ fun SessionHomeRoute(
         }
     LaunchedEffect(controller) { controller.load() }
     val state by controller.state.collectAsState()
+    // After a restart the session opens on S04; a test in progress sends the student straight back to it.
+    var resumeChecked by rememberSaveable(current.id) { mutableStateOf(false) }
+    LaunchedEffect(state.plan) {
+        val plan = state.plan ?: return@LaunchedEffect
+        if (!resumeChecked) {
+            resumeChecked = true
+            if (resumesTest(current.testId, plan)) onTest()
+        }
+    }
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()
     val minutes by produceState(elapsedMinutes(current.startedAt, System.currentTimeMillis()), current.startedAt) {
