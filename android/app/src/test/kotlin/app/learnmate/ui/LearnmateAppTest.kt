@@ -259,4 +259,26 @@ class LearnmateAppTest {
         compose.onNodeWithText("S08 End session").assertIsDisplayed()
         compose.onNodeWithText(MISSED_TEST_NOTE).assertDoesNotExist()
     }
+
+    @org.junit.Test
+    fun backToHomeLeavesTheSessionGraphAndOpensParentHome() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(StartGraph.Session, nav, endSession = { _, _, home, _ -> GhostButton("Home", home) })
+            }
+        }
+        compose.runOnUiThread { nav.navigate(EndSession()) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Home").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("S01 Parent home").assertIsDisplayed()
+        assertTrue(nav.currentDestination!!.hasRoute<ParentHome>())
+        assertTrue(
+            nav.currentBackStack.value.none {
+                it.destination.hasRoute<SessionGraph>() ||
+                    it.destination.parent?.hasRoute<SessionGraph>() == true
+            },
+        )
+    }
 }

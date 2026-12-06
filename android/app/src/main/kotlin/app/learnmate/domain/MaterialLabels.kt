@@ -2,9 +2,11 @@ package app.learnmate.domain
 
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -86,8 +88,13 @@ private fun plural(
     word: String,
 ) = if (n == 1) "1 $word" else "$n ${word}s"
 
-/** Server timestamps are naive UTC ISO strings. */
-fun parseServerInstant(s: String): Instant = LocalDateTime.parse(s.removeSuffix("Z")).toInstant(ZoneOffset.UTC)
+/** Server timestamps are naive UTC ISO strings; an explicit `Z` or offset is honoured. */
+fun parseServerInstant(s: String): Instant =
+    try {
+        OffsetDateTime.parse(s).toInstant()
+    } catch (_: DateTimeParseException) {
+        LocalDateTime.parse(s).toInstant(ZoneOffset.UTC)
+    }
 
 /** The server stores an icon name per subject; the tiles draw an emoji. */
 fun subjectEmoji(icon: String): String =

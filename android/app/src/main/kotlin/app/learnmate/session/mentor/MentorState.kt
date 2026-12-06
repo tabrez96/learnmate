@@ -2,8 +2,8 @@ package app.learnmate.session.mentor
 
 import app.learnmate.data.api.LessonDto
 import app.learnmate.data.api.PassageSourceDto
+import app.learnmate.domain.parseServerInstant
 import java.net.URI
-import java.time.Instant
 
 const val READY_FOR_TEST = "Ready for your test?"
 const val CONNECTION_LOST = "I lost my connection. Your progress is saved."
@@ -112,7 +112,7 @@ fun elapsedMinutes(
 ): Int {
     val start =
         try {
-            startedAt?.let { Instant.parse(it).toEpochMilli() }
+            startedAt?.let { parseServerInstant(it).toEpochMilli() }
         } catch (_: java.time.format.DateTimeParseException) {
             null
         } ?: return 0

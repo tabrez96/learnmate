@@ -51,7 +51,12 @@ fun LearnmateApp(
     ) -> Unit = { _, _, _ -> PlaceholderScreen("S04", "Session home") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
     test: @Composable (onFinished: () -> Unit) -> Unit = { PlaceholderScreen("S06", "Test") },
-    endSession: @Composable (testMissed: Boolean) -> Unit = { missed ->
+    endSession: @Composable (
+        testMissed: Boolean,
+        onKeepStudying: () -> Unit,
+        onHome: () -> Unit,
+        onSettings: () -> Unit,
+    ) -> Unit = { missed, _, _, _ ->
         PlaceholderScreen("S08", "End session", if (missed) MISSED_TEST_NOTE else null)
     },
     settings: @Composable (onBack: () -> Unit) -> Unit = { PlaceholderScreen("S09", "Settings") },
@@ -92,7 +97,19 @@ fun LearnmateApp(
                     test { navController.navigate(TestResult) { popUpTo<Test> { inclusive = true } } }
                 }
                 sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
-                sessionScreen<EndSession> { endSession(it.toRoute<EndSession>().testMissed) }
+                sessionScreen<EndSession> {
+                    // The session graph leaves the back stack, so nothing can return to a finished session.
+                    val toParent: () -> Unit = { navController.navigate(ParentGraph) { popUpTo<SessionGraph> { inclusive = true } } }
+                    endSession(
+                        it.toRoute<EndSession>().testMissed,
+                        { navController.popBackStack() },
+                        toParent,
+                        {
+                            toParent()
+                            navController.navigate(Settings)
+                        },
+                    )
+                }
                 sessionScreen<SessionLocked> { PlaceholderScreen("S11", "Session locked") }
             }
         }

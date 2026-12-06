@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import app.learnmate.ui.LearnmateApp
+import app.learnmate.ui.endsession.EndSessionRoute
 import app.learnmate.ui.firstrun.FirstRunRoute
 import app.learnmate.ui.gradedtest.TestRoute
 import app.learnmate.ui.handover.HandOverRoute
@@ -71,6 +72,8 @@ class MainActivity : ComponentActivity() {
                         MentorRoute(container, back, test)
                     }, test = { finished ->
                         TestRoute(container, finished)
+                    }, endSession = { missed, keep, home, settings ->
+                        EndSessionRoute(container, missed, keep, home, settings)
                     })
                 }
             }

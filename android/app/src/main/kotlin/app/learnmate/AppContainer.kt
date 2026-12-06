@@ -24,6 +24,7 @@ import app.learnmate.data.presence.WorkManagerOutboxScheduler
 import app.learnmate.data.session.OfflineEndRepository
 import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.settings.AppearanceRepository
+import app.learnmate.data.settings.EndAttemptStore
 import app.learnmate.data.settings.FallbackPasswordCache
 import app.learnmate.data.subjects.SubjectRepository
 import app.learnmate.ui.handover.HandOverDrafts
@@ -40,6 +41,7 @@ class AppContainer(
 
     val appearanceRepository = AppearanceRepository(appContext.settingsDataStore)
     val fallbackPasswordCache = FallbackPasswordCache(appContext.settingsDataStore)
+    val endAttemptStore = EndAttemptStore(appContext.settingsDataStore)
 
     /** The new session's PIN on its way from S02 to S03; memory only. */
     val handOverDrafts = HandOverDrafts()

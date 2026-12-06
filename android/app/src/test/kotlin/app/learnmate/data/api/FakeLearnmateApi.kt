@@ -282,7 +282,7 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun resendPin(id: Long): ResendDto {
         hit("resendPin")
-        return ResendDto("2026-01-01T10:05:00Z")
+        return ResendDto("2026-01-01T10:05:00")
     }
 
     override suspend fun forceEnd(

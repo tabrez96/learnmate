@@ -219,7 +219,7 @@ class SessionRepositoryTest {
     @Test
     fun `resendPin goes through the api`() =
         runBlocking {
-            assertEquals("2026-01-01T10:05:00Z", repo.resendPin(7).nextResendAt)
+            assertEquals("2026-01-01T10:05:00", repo.resendPin(7).nextResendAt)
         }
 
     @Test
