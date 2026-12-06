@@ -18,6 +18,7 @@ from learnmate.models import (
     SessionMaterial,
     StudySession,
     StudyTest,
+    Subject,
 )
 from learnmate.plan.progress import (
     best_streak,
@@ -36,6 +37,43 @@ from learnmate.plan.rules import (
 
 def local_date(at_utc: dt.datetime, tz: str) -> dt.date:
     return at_utc.replace(tzinfo=dt.UTC).astimezone(ZoneInfo(tz)).date()
+
+
+STEP_REASONS = {
+    "warmup": ("warmup",),
+    "lesson": ("quick_check",),
+    "test": ("test",),
+}
+
+
+def step_points(db: Session, session_id: int) -> dict[str, int]:
+    """Points earned per plan step key in this session."""
+    rows = db.execute(
+        select(Points.reason, func.sum(Points.amount))
+        .where(Points.session_id == session_id)
+        .group_by(Points.reason)
+    ).all()
+    by_reason = {r: int(a or 0) for r, a in rows}
+    return {
+        key: sum(by_reason.get(r, 0) for r in reasons)
+        for key, reasons in STEP_REASONS.items()
+    }
+
+
+def plan_context(db: Session, session_id: int) -> dict:
+    """Subject name, topic line and number of chosen chapters, for S04's copy."""
+    row = db.get(StudySession, session_id)
+    subject = db.get(Subject, row.subject_id).name if row and row.subject_id else None
+    chapters = db.scalar(
+        select(func.count())
+        .select_from(SessionChapter)
+        .where(SessionChapter.session_id == session_id)
+    )
+    return {
+        "subject": subject,
+        "topic": session_topic(db, session_id),
+        "chapter_count": int(chapters or 0),
+    }
 
 
 def session_topic(db: Session, session_id: int) -> str | None:

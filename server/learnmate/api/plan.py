@@ -5,6 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from learnmate.api.deps import AppSettings, DbSession
 from learnmate.plan import service
@@ -20,6 +21,7 @@ class StepOut(BaseModel):
     question_count: int | None = None
     topic: str | None = None
     double_points: bool | None = None
+    points: int = 0
 
 
 class PlanOut(BaseModel):
@@ -28,6 +30,9 @@ class PlanOut(BaseModel):
     exam_date: dt.date | None
     current_step: str | None
     steps: list[StepOut]
+    subject: str | None = None
+    topic: str | None = None
+    chapter_count: int = 0
 
 
 class StepPatch(BaseModel):
@@ -54,13 +59,19 @@ class ProgressOut(BaseModel):
     completed_challenges: int
 
 
-def _out(session_id: int, plan: dict) -> PlanOut:
+def _out(db: Session, session_id: int, plan: dict) -> PlanOut:
+    pts = service.step_points(db, session_id)
+    steps = [
+        {**s, "points": pts.get(s["key"], 0) if s["status"] == "done" else 0}
+        for s in plan["steps"]
+    ]
     return PlanOut(
         session_id=session_id,
         test_kind=plan["test_kind"],
         exam_date=plan["exam_date"],
         current_step=current_step(plan),
-        steps=plan["steps"],
+        steps=steps,
+        **service.plan_context(db, session_id),
     )
 
 
@@ -72,7 +83,7 @@ def get_plan(
         plan = service.get_plan(db, settings, request.app.state.clock, session_id)
     except PlanError as e:
         raise HTTPException(e.status, e.detail) from e
-    return _out(session_id, plan)
+    return _out(db, session_id, plan)
 
 
 @router.patch("/sessions/{session_id}/plan/steps/{key}")
@@ -90,7 +101,7 @@ def patch_step(
         )
     except PlanError as e:
         raise HTTPException(e.status, e.detail) from e
-    return _out(session_id, plan)
+    return _out(db, session_id, plan)
 
 
 @router.get("/progress")

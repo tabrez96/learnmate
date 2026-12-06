@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.navigation.NavGraph
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import app.learnmate.domain.MISSED_TEST_NOTE
 import app.learnmate.ui.components.GhostButton
 import app.learnmate.ui.navigation.EndSession
 import app.learnmate.ui.navigation.FirstRun
@@ -194,12 +195,41 @@ class LearnmateAppTest {
         val session = nav.graph.findNode<SessionGraph>() as NavGraph
         val parent = nav.graph.findNode<ParentGraph>() as NavGraph
         assertEquals(
-            setOf(SessionHome, Mentor, Test, TestResult, EndSession, SessionLocked).map { it::class.qualifiedName }.toSet(),
-            session.map { it.route }.toSet(),
+            setOf(SessionHome, Mentor, Test, TestResult, EndSession(), SessionLocked).map { it::class.qualifiedName }.toSet(),
+            session.map { it.route?.substringBefore('?') }.toSet(),
         )
         assertEquals(
             setOf(FirstRun, ParentHome, TodaysMaterial, HandOver, Settings).map { it::class.qualifiedName }.toSet(),
             parent.map { it.route }.toSet(),
         )
+    }
+
+    private fun launchWithDone(missed: Boolean) {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(
+                    StartGraph.Session,
+                    nav,
+                    sessionHome = { _, _, done -> GhostButton("Done", { done(missed) }) },
+                )
+            }
+        }
+        compose.onNodeWithText("Done").performClick()
+        compose.waitForIdle()
+    }
+
+    @org.junit.Test
+    fun endingWithAMissedTestShowsTheNote() {
+        launchWithDone(true)
+        compose.onNodeWithText("S08 End session").assertIsDisplayed()
+        compose.onNodeWithText(MISSED_TEST_NOTE).assertIsDisplayed()
+    }
+
+    @org.junit.Test
+    fun endingWithoutAMissedTestShowsNoNote() {
+        launchWithDone(false)
+        compose.onNodeWithText("S08 End session").assertIsDisplayed()
+        compose.onNodeWithText(MISSED_TEST_NOTE).assertDoesNotExist()
     }
 }
