@@ -212,3 +212,42 @@ def test_progress_starts_empty(client: TestClient) -> None:
 
 def test_plan_unknown_session(client: TestClient) -> None:
     assert client.get(f"{API}/sessions/999/plan").status_code == 404
+
+
+def test_plan_has_context(client: TestClient) -> None:
+    subject_id = _subject(client)
+    session_id = _session(client, subject_id)
+    with client.app.state.session_factory() as db:
+        material = Material(subject_id=subject_id, title="Plants", kind="upload")
+        db.add(material)
+        db.flush()
+        chapter = Chapter(material_id=material.id, name="Roots", position=0)
+        db.add(chapter)
+        db.flush()
+        db.add(SessionChapter(session_id=session_id, chapter_id=chapter.id))
+        db.commit()
+    plan = _plan(client, session_id)
+    assert plan["subject"] == "Science"
+    assert plan["topic"] == "Roots"
+    assert plan["chapter_count"] == 1
+
+
+def test_done_warmup_step_has_points(client: TestClient) -> None:
+    session_id = _session(client, _subject(client))
+    with client.app.state.session_factory() as db:
+        db.add(Points(session_id=session_id, reason="warmup", amount=20))
+        db.commit()
+    client.patch(
+        f"{API}/sessions/{session_id}/plan/steps/warmup", json={"status": "done"}
+    )
+    points = {s["key"]: s["points"] for s in _plan(client, session_id)["steps"]}
+    assert points == {"warmup": 20, "lesson": 0, "test": 0}
+
+
+def test_pending_step_has_zero_points(client: TestClient) -> None:
+    session_id = _session(client, _subject(client))
+    with client.app.state.session_factory() as db:
+        db.add(Points(session_id=session_id, reason="quick_check", amount=10))
+        db.commit()
+    steps = _plan(client, session_id)["steps"]
+    assert all(s["points"] == 0 for s in steps)

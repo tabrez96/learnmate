@@ -178,6 +178,7 @@ fun endDto(state: String = "ended") = EndDto(sessionDto(state = state), SummaryD
 
 /** Records calls by method name; set [failures] to make a method throw. */
 class FakeLearnmateApi : LearnmateApi {
+    var answerGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     val calls = mutableListOf<String>()
     val events = mutableListOf<Pair<Long, EventRequestDto>>()
     val endBodies = mutableListOf<Pair<Long, EndRequestDto>>()
@@ -384,6 +385,7 @@ class FakeLearnmateApi : LearnmateApi {
     ): TestAnswerDto {
         hit("answerTest")
         bodies += body
+        answerGate?.await()
         return testAnswer
     }
 

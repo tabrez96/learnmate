@@ -12,6 +12,7 @@ data class PlanStepDto(
     @SerialName("question_count") val questionCount: Int? = null,
     val topic: String? = null,
     @SerialName("double_points") val doublePoints: Boolean? = null,
+    val points: Int = 0,
 )
 
 @Serializable
@@ -21,6 +22,9 @@ data class PlanDto(
     @SerialName("exam_date") val examDate: String? = null,
     @SerialName("current_step") val currentStep: String? = null,
     val steps: List<PlanStepDto>,
+    val subject: String? = null,
+    val topic: String? = null,
+    @SerialName("chapter_count") val chapterCount: Int = 0,
 )
 
 @Serializable

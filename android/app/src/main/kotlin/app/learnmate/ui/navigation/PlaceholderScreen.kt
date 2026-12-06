@@ -1,6 +1,7 @@
 package app.learnmate.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,8 +15,12 @@ import app.learnmate.ui.theme.LearnmateTheme
 fun PlaceholderScreen(
     screenId: String,
     title: String,
+    note: String? = null,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("$screenId $title", color = LearnmateTheme.colors.ink, style = MaterialTheme.typography.titleLarge)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$screenId $title", color = LearnmateTheme.colors.ink, style = MaterialTheme.typography.titleLarge)
+            if (note != null) Text(note, color = LearnmateTheme.colors.inkSoft, style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }

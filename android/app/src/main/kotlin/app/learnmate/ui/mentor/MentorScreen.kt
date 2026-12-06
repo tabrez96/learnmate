@@ -467,7 +467,16 @@ fun MentorRoute(
         onSend = controller::send,
         onCheckOutside = controller::checkOutside,
         onRetry = controller::retry,
-        onReadyForTest = onReadyForTest,
+        onReadyForTest = {
+            scope.launch {
+                // A 409 means the lesson step is already done.
+                try {
+                    container.planRepository.complete(current.id, "lesson")
+                } catch (_: ApiError) {
+                }
+                onReadyForTest()
+            }
+        },
         loadFigure = { id ->
             try {
                 container.materialRepository.figure(id)

@@ -10,7 +10,7 @@ Status: **draft** (UX not approved yet), **approved**, **building** (a ticket fo
 | --- | --- | --- | --- | --- | --- |
 | S01 | [Parent home](screens/S01-parent-home/screen.html) (+2 states) · [spec](screens/S01-parent-home/spec.md) | building | See whether today's study happened and start a session | T-125, T-137, T-140, T-145, T-209, T-233, T-254, T-255 | 2026-11-16 |
 | S02 | [Todays Material](screens/S02-todays-material/screen.html) (+6 states) · [spec](screens/S02-todays-material/spec.md) | building |  | T-126, T-138, T-147, T-148, T-233, T-255, T-259, T-260, T-261 | 2026-11-16 |
-| S03 | [Hand over](screens/S03-hand-over/screen.html) (+4 states) · [spec](screens/S03-hand-over/spec.md) | building | Confirm the session, note the session PIN and hand the device over | T-138, T-139, T-233 | 2026-11-16 |
+| S03 | [Hand over](screens/S03-hand-over/screen.html) (+4 states) · [spec](screens/S03-hand-over/spec.md) | built | Confirm the session, note the session PIN and hand the device over | T-138, T-139, T-233 | 2026-11-16 |
 | S04 | [Session home](screens/S04-session-home/screen.html) (+3 states) · [spec](screens/S04-session-home/spec.md) | building | The student sees today's plan and their progress, and continues | T-121, T-125, T-132, T-142, T-233 | 2026-11-16 |
 | S05 | [Mentor](screens/S05-mentor/screen.html) (+4 states) · [spec](screens/S05-mentor/spec.md) | building | Learn today's topic step by step and ask questions | T-128, T-129, T-142, T-143 | 2026-11-16 |
 | S06 | [Test](screens/S06-test/screen.html) (+2 states) · [spec](screens/S06-test/spec.md) | building | Answer the session's test questions | T-126, T-144 | 2026-11-16 |

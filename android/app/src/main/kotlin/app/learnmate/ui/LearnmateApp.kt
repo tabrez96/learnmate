@@ -6,12 +6,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.learnmate.domain.MISSED_TEST_NOTE
 import app.learnmate.ui.navigation.EndSession
 import app.learnmate.ui.navigation.FirstRun
 import app.learnmate.ui.navigation.HandOver
@@ -41,7 +44,15 @@ fun LearnmateApp(
         onContinue: () -> Unit,
     ) -> Unit = { _, _ -> PlaceholderScreen("S02", "Today's material") },
     handOver: @Composable (onBack: () -> Unit, onStarted: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S03", "Hand over") },
+    sessionHome: @Composable (
+        onLesson: () -> Unit,
+        onTest: () -> Unit,
+        onDone: (testMissed: Boolean) -> Unit,
+    ) -> Unit = { _, _, _ -> PlaceholderScreen("S04", "Session home") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
+    endSession: @Composable (testMissed: Boolean) -> Unit = { missed ->
+        PlaceholderScreen("S08", "End session", if (missed) MISSED_TEST_NOTE else null)
+    },
     settings: @Composable (onBack: () -> Unit) -> Unit = { PlaceholderScreen("S09", "Settings") },
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = LearnmateTheme.colors.paper) {
@@ -67,11 +78,17 @@ fun LearnmateApp(
                 composable<Settings> { settings { navController.popBackStack() } }
             }
             navigation<SessionGraph>(startDestination = SessionHome) {
-                sessionScreen<SessionHome> { PlaceholderScreen("S04", "Session home") }
+                sessionScreen<SessionHome> {
+                    sessionHome(
+                        { navController.navigate(Mentor) },
+                        { navController.navigate(Test) },
+                        { missed -> navController.navigate(EndSession(missed)) },
+                    )
+                }
                 sessionScreen<Mentor> { mentor({ navController.popBackStack() }, { navController.navigate(Test) }) }
                 sessionScreen<Test> { PlaceholderScreen("S06", "Test") }
                 sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
-                sessionScreen<EndSession> { PlaceholderScreen("S08", "End session") }
+                sessionScreen<EndSession> { endSession(it.toRoute<EndSession>().testMissed) }
                 sessionScreen<SessionLocked> { PlaceholderScreen("S11", "Session locked") }
             }
         }
@@ -79,9 +96,9 @@ fun LearnmateApp(
 }
 
 /** A session screen: back is swallowed, so the child can't leave the session or the app. */
-private inline fun <reified T : Any> NavGraphBuilder.sessionScreen(noinline content: @Composable () -> Unit) {
+private inline fun <reified T : Any> NavGraphBuilder.sessionScreen(noinline content: @Composable (NavBackStackEntry) -> Unit) {
     composable<T> {
         BackHandler(enabled = true) {}
-        content()
+        content(it)
     }
 }
