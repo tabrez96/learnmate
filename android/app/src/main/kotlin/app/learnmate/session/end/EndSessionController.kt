@@ -47,7 +47,7 @@ class EndSessionController(
     val state: StateFlow<EndSessionUiState> = _state
 
     /** Restores the stored and server tries. Input is ignored until it finishes, so no try can slip past a lock that is still loading. */
-    fun load() {
+    fun load(openFallback: Boolean = false) {
         _state.update { it.copy(loading = true) }
         scope.launch {
             val name =
@@ -78,6 +78,7 @@ class EndSessionController(
                     fallbackLockedUntil = it.fallbackLockedUntil ?: fallbackLock,
                 )
             }
+            if (openFallback) openFallback()
         }
     }
 

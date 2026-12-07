@@ -13,6 +13,7 @@ import app.learnmate.ui.firstrun.FirstRunRoute
 import app.learnmate.ui.gradedtest.TestRoute
 import app.learnmate.ui.handover.HandOverRoute
 import app.learnmate.ui.home.ParentHomeRoute
+import app.learnmate.ui.locked.SessionLockRoute
 import app.learnmate.ui.material.TodaysMaterialRoute
 import app.learnmate.ui.mentor.MentorRoute
 import app.learnmate.ui.navigation.StartGraph
@@ -72,9 +73,11 @@ class MainActivity : ComponentActivity() {
                         MentorRoute(container, back, test)
                     }, test = { finished ->
                         TestRoute(container, finished)
-                    }, endSession = { missed, keep, home, settings ->
-                        EndSessionRoute(container, missed, keep, home, settings)
-                    })
+                    }, endSession = { missed, fallback, keep, home, settings ->
+                        EndSessionRoute(container, missed, fallback, keep, home, settings)
+                    }, sessionLock = { enabled, end, fallback, content ->
+                        SessionLockRoute(container, enabled, end, fallback, content)
+                    }, testMissed = { container.testMissed.value })
                 }
             }
         }

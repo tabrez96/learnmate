@@ -4,13 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
@@ -24,7 +28,6 @@ import app.learnmate.ui.navigation.ParentHome
 import app.learnmate.ui.navigation.PlaceholderScreen
 import app.learnmate.ui.navigation.SessionGraph
 import app.learnmate.ui.navigation.SessionHome
-import app.learnmate.ui.navigation.SessionLocked
 import app.learnmate.ui.navigation.Settings
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.Test
@@ -53,64 +56,83 @@ fun LearnmateApp(
     test: @Composable (onFinished: () -> Unit) -> Unit = { PlaceholderScreen("S06", "Test") },
     endSession: @Composable (
         testMissed: Boolean,
+        openFallback: Boolean,
         onKeepStudying: () -> Unit,
         onHome: () -> Unit,
         onSettings: () -> Unit,
-    ) -> Unit = { missed, _, _, _ ->
+    ) -> Unit = { missed, _, _, _, _ ->
         PlaceholderScreen("S08", "End session", if (missed) MISSED_TEST_NOTE else null)
     },
     settings: @Composable (onBack: () -> Unit) -> Unit = { PlaceholderScreen("S09", "Settings") },
+    // Draws the inactivity warning and S11 over the NavHost; `enabled` is true on the session screens except S08.
+    sessionLock: @Composable (
+        enabled: Boolean,
+        onEndInstead: () -> Unit,
+        onOpenFallback: () -> Unit,
+        content: @Composable () -> Unit,
+    ) -> Unit = { _, _, _, content -> content() },
+    // Read when S11 opens S08, so the missed-test note survives the lock.
+    testMissed: () -> Boolean = { false },
 ) {
+    val entry by navController.currentBackStackEntryAsState()
+    val lockEnabled =
+        entry?.destination?.hierarchy?.any { it.hasRoute<SessionGraph>() } == true && entry?.destination?.hasRoute<EndSession>() != true
     Surface(modifier = Modifier.fillMaxSize(), color = LearnmateTheme.colors.paper) {
-        NavHost(navController, startDestination = if (startGraph == StartGraph.Session) SessionGraph else ParentGraph) {
-            navigation<ParentGraph>(startDestination = if (startGraph == StartGraph.FirstRun) FirstRun else ParentHome) {
-                composable<FirstRun> {
-                    firstRun(
-                        { navController.navigate(ParentHome) { popUpTo<FirstRun> { inclusive = true } } },
-                        { navController.navigate(Settings) },
-                    )
+        sessionLock(
+            lockEnabled,
+            { navController.navigate(EndSession(testMissed())) },
+            { navController.navigate(EndSession(testMissed(), openFallback = true)) },
+        ) {
+            NavHost(navController, startDestination = if (startGraph == StartGraph.Session) SessionGraph else ParentGraph) {
+                navigation<ParentGraph>(startDestination = if (startGraph == StartGraph.FirstRun) FirstRun else ParentHome) {
+                    composable<FirstRun> {
+                        firstRun(
+                            { navController.navigate(ParentHome) { popUpTo<FirstRun> { inclusive = true } } },
+                            { navController.navigate(Settings) },
+                        )
+                    }
+                    composable<ParentHome> {
+                        parentHome({ navController.navigate(TodaysMaterial) }, { navController.navigate(Settings) })
+                    }
+                    composable<TodaysMaterial> { todaysMaterial({ navController.popBackStack() }, { navController.navigate(HandOver) }) }
+                    composable<HandOver> {
+                        handOver(
+                            { navController.popBackStack() },
+                            // The parent graph leaves the back stack, so Back on S04 can never return to S03 and its PIN.
+                            { navController.navigate(SessionGraph) { popUpTo<ParentGraph> { inclusive = true } } },
+                        )
+                    }
+                    composable<Settings> { settings { navController.popBackStack() } }
                 }
-                composable<ParentHome> {
-                    parentHome({ navController.navigate(TodaysMaterial) }, { navController.navigate(Settings) })
+                navigation<SessionGraph>(startDestination = SessionHome) {
+                    sessionScreen<SessionHome> {
+                        sessionHome(
+                            { navController.navigate(Mentor) },
+                            { navController.navigate(Test) },
+                            { missed -> navController.navigate(EndSession(missed)) },
+                        )
+                    }
+                    sessionScreen<Mentor> { mentor({ navController.popBackStack() }, { navController.navigate(Test) }) }
+                    sessionScreen<Test> {
+                        // S06 leaves the back stack so a finished test can't be reopened.
+                        test { navController.navigate(TestResult) { popUpTo<Test> { inclusive = true } } }
+                    }
+                    sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
+                    sessionScreen<EndSession> {
+                        // The session graph leaves the back stack, so nothing can return to a finished session.
+                        val toParent: () -> Unit = { navController.navigate(ParentGraph) { popUpTo<SessionGraph> { inclusive = true } } }
+                        endSession(
+                            it.toRoute<EndSession>().testMissed,
+                            it.toRoute<EndSession>().openFallback,
+                            { navController.popBackStack() },
+                            toParent,
+                            {
+                                toParent()
+                                navController.navigate(Settings)
+                            },
+                        )
+                    }
                 }
-                composable<TodaysMaterial> { todaysMaterial({ navController.popBackStack() }, { navController.navigate(HandOver) }) }
-                composable<HandOver> {
-                    handOver(
-                        { navController.popBackStack() },
-                        // The parent graph leaves the back stack, so Back on S04 can never return to S03 and its PIN.
-                        { navController.navigate(SessionGraph) { popUpTo<ParentGraph> { inclusive = true } } },
-                    )
-                }
-                composable<Settings> { settings { navController.popBackStack() } }
-            }
-            navigation<SessionGraph>(startDestination = SessionHome) {
-                sessionScreen<SessionHome> {
-                    sessionHome(
-                        { navController.navigate(Mentor) },
-                        { navController.navigate(Test) },
-                        { missed -> navController.navigate(EndSession(missed)) },
-                    )
-                }
-                sessionScreen<Mentor> { mentor({ navController.popBackStack() }, { navController.navigate(Test) }) }
-                sessionScreen<Test> {
-                    // S06 leaves the back stack so a finished test can't be reopened.
-                    test { navController.navigate(TestResult) { popUpTo<Test> { inclusive = true } } }
-                }
-                sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
-                sessionScreen<EndSession> {
-                    // The session graph leaves the back stack, so nothing can return to a finished session.
-                    val toParent: () -> Unit = { navController.navigate(ParentGraph) { popUpTo<SessionGraph> { inclusive = true } } }
-                    endSession(
-                        it.toRoute<EndSession>().testMissed,
-                        { navController.popBackStack() },
-                        toParent,
-                        {
-                            toParent()
-                            navController.navigate(Settings)
-                        },
-                    )
-                }
-                sessionScreen<SessionLocked> { PlaceholderScreen("S11", "Session locked") }
             }
         }
     }

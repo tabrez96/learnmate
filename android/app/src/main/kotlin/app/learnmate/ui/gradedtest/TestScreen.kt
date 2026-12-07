@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,9 +65,11 @@ import app.learnmate.ui.theme.LearnmateSpacing
 import app.learnmate.ui.theme.LearnmateTheme
 import app.learnmate.ui.theme.pageBackground
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val OPTION_LETTERS = "ABCD"
+private const val TEST_STEP_PREFIX = "Daily test ·"
 
 /** The design stacks the answer grid and the feedback row below this width. */
 private val NARROW = 720.dp
@@ -257,7 +260,19 @@ fun TestRoute(
         remember(current.id) { TestController(current.id, current.testId, container.assessRepository, scope) }
     LaunchedEffect(controller) { controller.load() }
     val state by controller.state.collectAsState()
-    LaunchedEffect(state.finished) { if (state.finished) onFinished() }
+    LaunchedEffect(state.index, state.test) {
+        state.test?.let { container.pausedStep.value = "$TEST_STEP_PREFIX question ${state.index + 1} of ${it.questions.size}" }
+    }
+    // The question label is only true while the test is on screen.
+    DisposableEffect(Unit) {
+        onDispose { container.pausedStep.update { if (it?.startsWith(TEST_STEP_PREFIX) == true) null else it } }
+    }
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            container.testMissed.value = false
+            onFinished()
+        }
+    }
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()
     val minutes by produceState(elapsedMinutes(current.startedAt, System.currentTimeMillis()), current.startedAt) {

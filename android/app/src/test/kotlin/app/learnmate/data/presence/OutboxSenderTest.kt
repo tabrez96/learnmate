@@ -52,6 +52,19 @@ class OutboxSenderTest {
         }
 
     @Test
+    fun `an unlocked row is sent with its pin`() =
+        runBlocking {
+            db.outboxDao().insert(OutboxEventEntity(sessionId = 7, type = "unlocked", at = "t", secret = "4821"))
+            assertTrue(sender.sendAll())
+            assertEquals(
+                "4821",
+                api.events
+                    .single()
+                    .second.pin,
+            )
+        }
+
+    @Test
     fun `empty outbox succeeds`() = runBlocking { assertTrue(sender.sendAll()) }
 
     @Test

@@ -28,6 +28,5 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class EndSession(
     val testMissed: Boolean = false,
+    val openFallback: Boolean = false,
 )
-
-@Serializable data object SessionLocked

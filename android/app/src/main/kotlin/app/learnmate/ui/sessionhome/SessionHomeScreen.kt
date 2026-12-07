@@ -405,7 +405,9 @@ fun SessionHomeRoute(
             )
         }
     LaunchedEffect(controller) { controller.load() }
+    LaunchedEffect(Unit) { container.pausedStep.value = "Today's plan" }
     val state by controller.state.collectAsState()
+    LaunchedEffect(state.plan) { container.testMissed.value = state.plan?.let(::testMissed) ?: true }
     // After a restart the session opens on S04; a test in progress sends the student straight back to it.
     var resumeChecked by rememberSaveable(current.id) { mutableStateOf(false) }
     LaunchedEffect(state.plan) {

@@ -76,6 +76,7 @@ import app.learnmate.ui.components.SessionPill
 import app.learnmate.ui.components.StatTile
 import app.learnmate.ui.components.TelegramLine
 import app.learnmate.ui.components.ThemeSwitch
+import app.learnmate.ui.components.digitOf
 import app.learnmate.ui.theme.LearnmateShapes
 import app.learnmate.ui.theme.LearnmateSpacing
 import app.learnmate.ui.theme.LearnmateTheme
@@ -223,21 +224,6 @@ private fun PinRight(
     }
 }
 
-private fun digitOf(key: Key): Int? =
-    when (key) {
-        Key.Zero, Key.NumPad0 -> 0
-        Key.One, Key.NumPad1 -> 1
-        Key.Two, Key.NumPad2 -> 2
-        Key.Three, Key.NumPad3 -> 3
-        Key.Four, Key.NumPad4 -> 4
-        Key.Five, Key.NumPad5 -> 5
-        Key.Six, Key.NumPad6 -> 6
-        Key.Seven, Key.NumPad7 -> 7
-        Key.Eight, Key.NumPad8 -> 8
-        Key.Nine, Key.NumPad9 -> 9
-        else -> null
-    }
-
 @Composable
 private fun FallbackLeft(
     onBackToPad: () -> Unit,
@@ -365,6 +351,7 @@ private fun EndedRight(
 fun EndSessionRoute(
     container: AppContainer,
     testMissed: Boolean,
+    openFallback: Boolean,
     onKeepStudying: () -> Unit,
     onHome: () -> Unit,
     onSettings: () -> Unit,
@@ -385,7 +372,7 @@ fun EndSessionRoute(
                 attempts = container.endAttemptStore,
             )
         }
-    LaunchedEffect(controller) { controller.load() }
+    LaunchedEffect(controller) { controller.load(openFallback) }
     val state by controller.state.collectAsState()
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()

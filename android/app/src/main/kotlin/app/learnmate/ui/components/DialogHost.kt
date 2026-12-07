@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.learnmate.ui.theme.DarkColors
 import app.learnmate.ui.theme.LearnmateShapes
@@ -44,6 +46,7 @@ fun LearnmateDialogHost(
     title: String?,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
+    centerTitle: Boolean = false,
     dialog: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LearnmateTheme.colors
@@ -77,7 +80,13 @@ fun LearnmateDialogHost(
                     },
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(title, Modifier.semantics { heading() }, color = colors.ink, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    title,
+                    Modifier.then(if (centerTitle) Modifier.fillMaxWidth() else Modifier).semantics { heading() },
+                    color = colors.ink,
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = if (centerTitle) TextAlign.Center else null,
+                )
                 dialog()
             }
         }

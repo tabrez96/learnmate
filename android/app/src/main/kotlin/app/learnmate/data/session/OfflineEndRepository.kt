@@ -23,12 +23,28 @@ class OfflineEndRepository(
         sessionId: Long,
         pin: String,
     ): Boolean {
-        val row = database.sessionDao().get()?.takeIf { it.id == sessionId } ?: return false
-        val hash = row.pinHash ?: return false
-        if (!withContext(Dispatchers.Default) { SecretHasher.verify(pin, hash) }) return false
+        if (!verifyPin(sessionId, pin)) return false
         queue(sessionId, END_PIN, pin, "ended")
         return true
     }
+
+    /** True when the PIN matches the hash cached for this session. Changes nothing. */
+    suspend fun verifyPin(
+        sessionId: Long,
+        pin: String,
+    ): Boolean {
+        val row = database.sessionDao().get()?.takeIf { it.id == sessionId } ?: return false
+        val hash = row.pinHash ?: return false
+        return withContext(Dispatchers.Default) { SecretHasher.verify(pin, hash) }
+    }
+
+    /** False when no PIN hash is cached for this session, so a check can't tell right from wrong. */
+    suspend fun hasCachedPin(sessionId: Long): Boolean =
+        database
+            .sessionDao()
+            .get()
+            ?.takeIf { it.id == sessionId }
+            ?.pinHash != null
 
     /** Same with the cached fallback password hash; marks the session force-ended. */
     suspend fun forceEnd(

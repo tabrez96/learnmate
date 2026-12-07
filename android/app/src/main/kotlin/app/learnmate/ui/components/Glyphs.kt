@@ -88,6 +88,10 @@ internal fun LockGlyph(
         size = Size(0.4f * w, 0.48f * w),
         style = Stroke(0.12f * w),
     )
+    // Shackle legs run into the body so the padlock reads as closed.
+    for (x in listOf(0.3f, 0.7f)) {
+        drawLine(color, Offset(x * w, 0.36f * w), Offset(x * w, 0.46f * w), strokeWidth = 0.12f * w)
+    }
 }
 
 @Composable

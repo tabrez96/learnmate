@@ -45,6 +45,18 @@ class PresenceRepository(
         return dto
     }
 
+    /**
+     * Queues `unlocked` with the PIN for the server to check later. Used when the server can't be reached or hasn't
+     * received the queued `locked` yet; the outbox keeps it after `locked`.
+     */
+    suspend fun queueUnlock(
+        sessionId: Long,
+        pin: String,
+    ) {
+        outboxDao.insert(OutboxEventEntity(sessionId = sessionId, type = "unlocked", at = now().toString(), secret = pin))
+        scheduler.schedule()
+    }
+
     suspend fun heartbeat(sessionId: Long): String {
         val state = apiCall { api.heartbeat(sessionId) }.state
         sessionDao.updateState(sessionId, state, now().toEpochMilli())

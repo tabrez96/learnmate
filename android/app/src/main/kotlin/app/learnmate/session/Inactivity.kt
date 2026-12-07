@@ -23,6 +23,7 @@ class InactivityTimer(
     private var lastActivity = startMs
     private var pausedAt: Long? = null
     private var locked = false
+    private var lockedAtMs: Long? = null
 
     init {
         require(warnAfterMs in 1 until lockAfterMs) { "warn must be below lock" }
@@ -35,7 +36,7 @@ class InactivityTimer(
     fun onActivity(nowMs: Long) {
         if (locked) return
         if (idle(nowMs) >= lockAfterMs) {
-            locked = true
+            latch()
             return
         }
         lastActivity = pausedAt ?: nowMs
@@ -57,11 +58,14 @@ class InactivityTimer(
         if (locked) return InactivityPhase.Locked
         val idle = idle(nowMs)
         return when {
-            idle >= lockAfterMs -> InactivityPhase.Locked.also { locked = true }
+            idle >= lockAfterMs -> InactivityPhase.Locked.also { latch() }
             idle >= warnAfterMs -> InactivityPhase.Warning
             else -> InactivityPhase.Active
         }
     }
+
+    /** Elapsed-clock time the lock fell due, fixed when it latched (pause and resume don't move it); null while not locked. */
+    fun lockedAt(): Long? = lockedAtMs
 
     /** For the countdown on the warning dialog. */
     fun secondsToLock(nowMs: Long): Int {
@@ -71,8 +75,14 @@ class InactivityTimer(
 
     fun unlock(nowMs: Long) {
         locked = false
+        lockedAtMs = null
         lastActivity = nowMs
         pausedAt = null
+    }
+
+    private fun latch() {
+        locked = true
+        lockedAtMs = lastActivity + lockAfterMs
     }
 
     private fun idle(nowMs: Long) = (pausedAt ?: nowMs) - lastActivity
@@ -105,6 +115,10 @@ class InactivityMonitor(
                 delay(tickMs)
             }
         }
+
+    fun lockedAtMs(): Long? = timer.lockedAt()
+
+    fun secondsToLock(): Int = timer.secondsToLock(clock())
 
     fun pause() = timer.pause(clock())
 

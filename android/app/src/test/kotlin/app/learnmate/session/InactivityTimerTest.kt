@@ -1,6 +1,7 @@
 package app.learnmate.session
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -21,6 +22,28 @@ class InactivityTimerTest {
         assertEquals(InactivityPhase.Locked, at(300_000))
         timer.onActivity(1_000 + 300_001)
         assertEquals(InactivityPhase.Locked, at(300_002))
+    }
+
+    @Test
+    fun `lockedAt is lastActivity plus lock`() {
+        at(300_000)
+        assertEquals(301_000L, timer.lockedAt())
+    }
+
+    @Test
+    fun `lockedAt stays fixed across pause and resume and clears on unlock`() {
+        at(300_000)
+        timer.pause(310_000)
+        timer.resume(430_000)
+        assertEquals(301_000L, timer.lockedAt())
+        timer.unlock(440_000)
+        assertNull(timer.lockedAt())
+    }
+
+    @Test
+    fun `lockedAt null when not locked`() {
+        at(100_000)
+        assertNull(timer.lockedAt())
     }
 
     @Test

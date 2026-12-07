@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -447,6 +448,12 @@ fun MentorRoute(
         }
     LaunchedEffect(controller) { controller.load() }
     val state by controller.state.collectAsState()
+    LaunchedEffect(state.stepIndex, state.stepTitles.size) {
+        container.pausedStep.value = "Lesson with your mentor · ${state.stepLabel.lowercase()}"
+    }
+    // The mentor writing a reply doesn't count as inactivity.
+    LaunchedEffect(state.typing) { container.mentorWriting.value = state.typing }
+    DisposableEffect(Unit) { onDispose { container.mentorWriting.value = false } }
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()
     val minutes by produceState(elapsedMinutes(current.startedAt, System.currentTimeMillis()), current.startedAt) {
