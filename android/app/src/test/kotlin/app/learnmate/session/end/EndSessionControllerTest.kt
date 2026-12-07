@@ -18,6 +18,7 @@ import app.learnmate.data.session.SessionRepository
 import app.learnmate.data.settings.EndAttemptStore
 import app.learnmate.data.settings.FallbackPasswordCache
 import app.learnmate.domain.Grade
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -394,6 +395,24 @@ class EndSessionControllerTest {
         }
 
     @Test
+    fun `load with openFallback opens fallback when available`() =
+        runBlocking {
+            api.session = sessionDto().copy(wrongPins = 3, fallbackAvailable = true)
+            val c = controller()
+            c.load(openFallback = true)
+            c.until { it.mode == EndMode.Fallback }
+        }
+
+    @Test
+    fun `load with openFallback stays on pad when not available`() =
+        runBlocking {
+            val c = controller()
+            c.load(openFallback = true)
+            c.until { it.childName.isNotEmpty() }
+            assertEquals(EndMode.Pin, c.state.value.mode)
+        }
+
+    @Test
     fun `load ignores another session and an unreachable server`() =
         runBlocking {
             api.session = sessionDto(id = 8).copy(wrongPins = 4)
@@ -411,12 +430,16 @@ class EndSessionControllerTest {
     @Test
     fun `input is ignored until load finishes`() =
         runBlocking {
+            val gate = CompletableDeferred<Unit>()
+            api.statusGate = gate
             api.session = sessionDto().copy(wrongPins = 1)
             val c = controller()
             c.load()
+            c.until { it.loading }
             c.type(4)
             c.type(8)
             assertEquals("", c.state.value.pad.digits)
+            gate.complete(Unit)
             c.until { !it.loading }
             assertEquals(1, c.state.value.pad.wrongCount)
             c.type(4)

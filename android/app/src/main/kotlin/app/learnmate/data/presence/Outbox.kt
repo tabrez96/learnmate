@@ -40,7 +40,7 @@ class OutboxSender(
                     when (e.type) {
                         END_PIN -> apiCall { api.endSession(e.sessionId, EndRequestDto(checkNotNull(e.secret), e.at)) }
                         END_FALLBACK -> apiCall { api.forceEnd(e.sessionId, ForceEndRequestDto(checkNotNull(e.secret), e.at)) }
-                        else -> apiCall { api.postEvent(e.sessionId, EventRequestDto(e.type, e.at, null)) }
+                        else -> apiCall { api.postEvent(e.sessionId, EventRequestDto(e.type, e.at, e.secret)) }
                     }
                     dao.delete(e.id)
                 } catch (err: ApiError) {

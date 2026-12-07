@@ -30,6 +30,7 @@ import app.learnmate.data.subjects.SubjectRepository
 import app.learnmate.ui.handover.HandOverDrafts
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -48,6 +49,15 @@ class AppContainer(
 
     /** A tick for every touch or key press; feeds the inactivity timer. */
     val userActivity = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The step a lock pauses, shown on S11; set by the session routes. */
+    val pausedStep = MutableStateFlow<String?>(null)
+
+    /** Whether the daily test is unfinished, for S08's missed-test note; set by the session routes. Unknown counts as missed. */
+    val testMissed = MutableStateFlow(true)
+
+    /** True while the mentor is writing a reply; the inactivity timer waits. */
+    val mentorWriting = MutableStateFlow(false)
 
     // Lazy so UI tests never open the database or touch WorkManager.
     val api by lazy { createLearnmateApi(BuildConfig.SERVER_URL, BuildConfig.DEVICE_TOKEN) }

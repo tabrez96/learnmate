@@ -21,19 +21,26 @@ import androidx.compose.ui.unit.dp
 import app.learnmate.ui.theme.LearnmateShapes
 import app.learnmate.ui.theme.LearnmateTheme
 
-fun sessionPillLabel(elapsedMinutes: Int): String = "Session on · $elapsedMinutes min"
+fun sessionPillLabel(
+    elapsedMinutes: Int,
+    locked: Boolean = false,
+): String = if (locked) "Locked · $elapsedMinutes min" else "Session on · $elapsedMinutes min"
 
 @Composable
 fun SessionPill(
     elapsedMinutes: Int,
     modifier: Modifier = Modifier,
+    locked: Boolean = false,
 ) {
     val colors = LearnmateTheme.colors
+    val tint = if (locked) colors.amberTint else colors.greenTint
+    val edge = if (locked) colors.amberText else colors.green
+    val ink = if (locked) colors.amberText else colors.greenText
     Row(
         modifier
             .height(36.dp)
-            .background(colors.greenTint, LearnmateShapes.pill)
-            .border(1.dp, colors.green.copy(alpha = 0.3f), LearnmateShapes.pill)
+            .background(tint, LearnmateShapes.pill)
+            .border(1.dp, edge.copy(alpha = 0.3f), LearnmateShapes.pill)
             .padding(start = 10.dp, end = 14.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -43,10 +50,10 @@ fun SessionPill(
             Modifier.size(16.dp).clearAndSetSemantics {}.background(colors.green.copy(alpha = 0.25f), CircleShape),
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(8.dp).background(colors.green, CircleShape)) }
-        LockGlyph(colors.greenText, modifier = Modifier.clearAndSetSemantics {})
+        LockGlyph(ink, modifier = Modifier.clearAndSetSemantics {})
         Text(
-            sessionPillLabel(elapsedMinutes),
-            color = colors.greenText,
+            sessionPillLabel(elapsedMinutes, locked),
+            color = ink,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
         )
     }

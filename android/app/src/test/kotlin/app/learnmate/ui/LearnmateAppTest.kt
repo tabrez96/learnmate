@@ -2,6 +2,7 @@ package app.learnmate.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -21,7 +22,6 @@ import app.learnmate.ui.navigation.ParentGraph
 import app.learnmate.ui.navigation.ParentHome
 import app.learnmate.ui.navigation.SessionGraph
 import app.learnmate.ui.navigation.SessionHome
-import app.learnmate.ui.navigation.SessionLocked
 import app.learnmate.ui.navigation.Settings
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.Test
@@ -222,13 +222,40 @@ class LearnmateAppTest {
         val session = nav.graph.findNode<SessionGraph>() as NavGraph
         val parent = nav.graph.findNode<ParentGraph>() as NavGraph
         assertEquals(
-            setOf(SessionHome, Mentor, Test, TestResult, EndSession(), SessionLocked).map { it::class.qualifiedName }.toSet(),
+            setOf(SessionHome, Mentor, Test, TestResult, EndSession()).map { it::class.qualifiedName }.toSet(),
             session.map { it.route?.substringBefore('?') }.toSet(),
         )
         assertEquals(
             setOf(FirstRun, ParentHome, TodaysMaterial, HandOver, Settings).map { it::class.qualifiedName }.toSet(),
             parent.map { it.route }.toSet(),
         )
+    }
+
+    @org.junit.Test
+    fun sessionLockSlotWrapsTheSessionGraphOnly() {
+        var enabled: Boolean? = null
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(
+                    StartGraph.Session,
+                    nav,
+                    sessionLock = { on, _, _, content ->
+                        enabled = on
+                        content()
+                    },
+                    endSession = { _, _, _, _, _ -> Text("S08 slot") },
+                )
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(true, enabled)
+        compose.runOnUiThread { nav.navigate(EndSession()) }
+        compose.waitForIdle()
+        assertEquals(false, enabled)
+        compose.runOnUiThread { nav.navigate(ParentGraph) }
+        compose.waitForIdle()
+        assertEquals(false, enabled)
     }
 
     private fun launchWithDone(missed: Boolean) {
@@ -265,7 +292,7 @@ class LearnmateAppTest {
         compose.setContent {
             nav = rememberNavController()
             LearnmateTheme {
-                LearnmateApp(StartGraph.Session, nav, endSession = { _, _, home, _ -> GhostButton("Home", home) })
+                LearnmateApp(StartGraph.Session, nav, endSession = { _, _, _, home, _ -> GhostButton("Home", home) })
             }
         }
         compose.runOnUiThread { nav.navigate(EndSession()) }
