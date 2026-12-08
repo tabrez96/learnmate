@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,11 +52,12 @@ class TestControllerTest {
 
     /** Graded tests are cached in Room on a real thread, so the virtual clock alone does not settle them. */
     private fun TestScope.settle(done: () -> Boolean) {
-        repeat(250) {
+        repeat(1000) {
             advanceUntilIdle()
             if (done()) return
             Thread.sleep(20)
         }
+        fail("state did not settle in 20 s")
     }
 
     private fun TestScope.check(c: TestController) {

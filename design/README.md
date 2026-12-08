@@ -17,7 +17,7 @@ Status: **draft** (UX not approved yet), **approved**, **building** (a ticket fo
 | S07 | [Test result](screens/S07-test-result/screen.html) (+2 states) · [spec](screens/S07-test-result/spec.md) | building | See the score, what to review and the rewards earned | T-132, T-144, T-271 | 2026-11-16 |
 | S08 | [End session (parent PIN)](screens/S08-end-session-pin/screen.html) (+6 states) · [spec](screens/S08-end-session-pin/spec.md) | building | A parent ends the session with the session PIN, or force-ends it with the fallback password as a last resort | T-126, T-142, T-145, T-146, T-233, T-271 | 2026-11-16 |
 | S09 | [Settings](screens/S09-settings/screen.html) (+3 states) · [spec](screens/S09-settings/spec.md) | building | Manage appearance, Telegram, the PIN and fallback password, subjects and their material, exam dates and the mentor | T-124, T-126, T-140, T-148, T-233, T-255, T-262, T-263, T-264 | 2026-11-16 |
-| S11 | [Session locked](screens/S11-session-locked/screen.html) (+3 states) · [spec](screens/S11-session-locked/spec.md) | building | Lock the session after 5 minutes with no activity, until a parent unlocks it with the session PIN | T-146, T-233 | 2026-11-16 |
+| S11 | [Session locked](screens/S11-session-locked/screen.html) (+3 states) · [spec](screens/S11-session-locked/spec.md) | built | Lock the session after 5 minutes with no activity, until a parent unlocks it with the session PIN | T-146, T-233 | 2026-11-16 |
 
 ## Retired screens
 

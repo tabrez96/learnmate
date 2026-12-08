@@ -23,8 +23,9 @@ class SettingsScreenshotTest {
         name: String,
         state: SettingsUiState = sampleState(),
         dark: Boolean = false,
+        subjects: SubjectsUiState = sampleSubjects(),
     ) {
-        compose.setContent { Screen(state, dark) }
+        compose.setContent { Screen(state, dark, subjects) }
         compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name.png")
     }
 
@@ -32,6 +33,7 @@ class SettingsScreenshotTest {
     private fun Screen(
         state: SettingsUiState,
         dark: Boolean,
+        subjects: SubjectsUiState,
     ) = LearnmateTheme(darkTheme = dark) {
         SettingsScreen(
             state,
@@ -47,6 +49,9 @@ class SettingsScreenshotTest {
             {},
             {},
             SettingsDialogActions(),
+            subjects,
+            SubjectActions(),
+            SAMPLE_NOW,
         )
     }
 
@@ -65,6 +70,16 @@ class SettingsScreenshotTest {
 
     @Test
     fun settingsDeleteDialogLight() = snap("settingsDeleteDialogLight", sampleState(dialog = SettingsDialog.DeleteData()))
+
+    @Test
+    fun settingsNoSubjectsLight() = snap("settingsNoSubjectsLight", subjects = SubjectsUiState(loading = false))
+
+    @Test
+    fun settingsEmptySubjectLight() = snap("settingsEmptySubjectLight", subjects = sampleSubjects(open = 5))
+
+    @Test
+    fun settingsDeleteSubjectDialogLight() =
+        snap("settingsDeleteSubjectDialogLight", subjects = sampleSubjects(dialog = SubjectDialog.DeleteSubject(1, "Science")))
 
     @Test
     @Config(qualifiers = "w400dp-h2400dp-mdpi")

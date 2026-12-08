@@ -216,6 +216,9 @@ class FakeLearnmateApi : LearnmateApi {
     /** When set, [createSubject] answers with the subject set at call time, but only once the gate completes. */
     var createSubjectGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** When set, [subjects] waits for the gate before it answers. */
+    var listSubjectsGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** When set, these calls wait for the gate before they answer or fail. */
     var putFamilyGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -441,6 +444,7 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun subjects(): List<SubjectDto> {
         hit("subjects")
+        listSubjectsGate?.await()
         return subjects
     }
 
