@@ -613,7 +613,7 @@ private fun AddMaterialCard(
 }
 
 @Composable
-private fun UploadRowView(
+internal fun UploadRowView(
     row: UploadRow,
     subjectName: String,
 ) {

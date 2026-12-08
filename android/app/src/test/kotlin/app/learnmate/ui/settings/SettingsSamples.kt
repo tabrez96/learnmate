@@ -5,6 +5,7 @@ import app.learnmate.data.api.FamilyDto
 import app.learnmate.data.api.GradeDto
 import app.learnmate.data.api.MaterialDto
 import app.learnmate.data.api.SubjectDto
+import app.learnmate.ui.material.UploadRow
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
@@ -89,3 +90,31 @@ internal fun sampleExams(
     exams: List<ExamDto> = sampleExamList(),
     dialog: ExamDialog? = null,
 ) = ExamsUiState(loading = false, exams = exams, dialog = dialog)
+
+internal fun sampleAddMaterial() =
+    AddMaterialUiState(
+        open = true,
+        subjects = sampleSubjectList(),
+        subjectId = 1,
+        uploads =
+            listOf(
+                UploadRow(
+                    1,
+                    1,
+                    "Science chapter 5: Light.pdf",
+                    "application/pdf",
+                    material =
+                        MaterialDto(
+                            id = 31,
+                            subjectId = 1,
+                            title = "Science chapter 5: Light",
+                            kind = "upload",
+                            status = "reading",
+                            pagesRead = 3,
+                            pagesTotal = 8,
+                            fileTypes = listOf("pdf"),
+                            createdAt = "2026-11-10T09:00:00Z",
+                        ),
+                ),
+            ),
+    )

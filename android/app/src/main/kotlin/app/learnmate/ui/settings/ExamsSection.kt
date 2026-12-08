@@ -181,12 +181,14 @@ fun ColumnScope.ExamDialogBody(
 
 /** A read-only field that opens [popup] (a menu or a dialog) when tapped. */
 @Composable
-private fun PickerField(
+internal fun PickerField(
     label: String,
     value: String,
     placeholder: String,
     tag: String,
     enabled: Boolean,
+    showLabel: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
     popup: @Composable (open: Boolean, close: () -> Unit) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -197,8 +199,9 @@ private fun PickerField(
             Modifier.fillMaxWidth().testTag(tag),
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
+            label = if (showLabel) ({ Text(label) }) else null,
             placeholder = { Text(placeholder) },
+            trailingIcon = trailing,
             singleLine = true,
             shape = LearnmateShapes.input,
             colors = learnmateFieldColors(),
