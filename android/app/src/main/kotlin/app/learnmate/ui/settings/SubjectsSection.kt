@@ -77,7 +77,7 @@ data class SubjectActions(
 )
 
 @Composable
-private fun Placeholder() {
+internal fun Placeholder() {
     Box(Modifier.fillMaxWidth().height(48.dp).background(LearnmateTheme.colors.line, LearnmateShapes.button))
 }
 

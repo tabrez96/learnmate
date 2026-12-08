@@ -88,3 +88,40 @@ def test_exams_require_device_token(app: FastAPI) -> None:
         assert bare.get(f"{API}/exams").status_code == 401
         assert bare.get(f"{API}/progress").status_code == 401
         assert bare.get(f"{API}/sessions/1/plan").status_code == 401
+
+
+def test_exam_name_round_trip(client: TestClient) -> None:
+    subject_id = _subject(client)
+    created = client.post(
+        f"{API}/exams",
+        json={"subject_id": subject_id, "date": "2026-02-01", "name": "  half-yearly "},
+    ).json()
+    assert created["name"] == "half-yearly"
+    assert client.get(f"{API}/exams").json()[0]["name"] == "half-yearly"
+    plain = client.post(
+        f"{API}/exams", json={"subject_id": subject_id, "date": "2026-02-02"}
+    ).json()
+    assert plain["name"] is None
+
+
+def test_exam_patch_name(client: TestClient) -> None:
+    subject_id = _subject(client)
+    exam = client.post(
+        f"{API}/exams", json={"subject_id": subject_id, "date": "2026-02-01"}
+    ).json()
+    url = f"{API}/exams/{exam['id']}"
+    set_ = client.patch(url, json={"name": "unit test"}).json()
+    assert set_["name"] == "unit test"
+    assert set_["date"] == "2026-02-01"
+    assert set_["subject_id"] == subject_id
+    assert client.patch(url, json={}).json()["name"] == "unit test"
+    assert client.patch(url, json={"name": ""}).json()["name"] is None
+
+
+def test_exam_name_too_long(client: TestClient) -> None:
+    subject_id = _subject(client)
+    res = client.post(
+        f"{API}/exams",
+        json={"subject_id": subject_id, "date": "2026-02-01", "name": "x" * 61},
+    )
+    assert res.status_code == 422

@@ -40,6 +40,15 @@ class ExamRepositoryTest {
     }
 
     @Test
+    fun `create and update send the name`() {
+        runBlocking {
+            repo.create(3, LocalDate.of(2026, 12, 1), "half-yearly")
+            repo.update(5, name = "")
+        }
+        assertEquals(listOf<Any>(ExamRequestDto(3, "2026-12-01", "half-yearly"), ExamPatchDto(name = "")), api.bodies)
+    }
+
+    @Test
     fun `delete calls deleteExam`() {
         runBlocking { repo.delete(5) }
         assertEquals(listOf("deleteExam"), api.calls)

@@ -84,6 +84,7 @@ data class ExamDto(
     val id: Long,
     @SerialName("subject_id") val subjectId: Long,
     @SerialName("subject_name") val subjectName: String,
+    val name: String? = null,
     /** yyyy-MM-dd */
     val date: String,
 )
@@ -92,10 +93,12 @@ data class ExamDto(
 data class ExamRequestDto(
     @SerialName("subject_id") val subjectId: Long,
     val date: String,
+    val name: String? = null,
 )
 
 @Serializable
 data class ExamPatchDto(
     @SerialName("subject_id") val subjectId: Long? = null,
     val date: String? = null,
+    val name: String? = null,
 )

@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -24,8 +25,9 @@ class SettingsScreenshotTest {
         state: SettingsUiState = sampleState(),
         dark: Boolean = false,
         subjects: SubjectsUiState = sampleSubjects(),
+        exams: ExamsUiState = sampleExams(),
     ) {
-        compose.setContent { Screen(state, dark, subjects) }
+        compose.setContent { Screen(state, dark, subjects, exams) }
         compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name.png")
     }
 
@@ -34,6 +36,7 @@ class SettingsScreenshotTest {
         state: SettingsUiState,
         dark: Boolean,
         subjects: SubjectsUiState,
+        exams: ExamsUiState,
     ) = LearnmateTheme(darkTheme = dark) {
         SettingsScreen(
             state,
@@ -52,6 +55,7 @@ class SettingsScreenshotTest {
             subjects,
             SubjectActions(),
             SAMPLE_NOW,
+            exams,
         )
     }
 
@@ -80,6 +84,23 @@ class SettingsScreenshotTest {
     @Test
     fun settingsDeleteSubjectDialogLight() =
         snap("settingsDeleteSubjectDialogLight", subjects = sampleSubjects(dialog = SubjectDialog.DeleteSubject(1, "Science")))
+
+    @Test
+    fun settingsNoExamsLight() = snap("settingsNoExamsLight", exams = sampleExams(emptyList()))
+
+    @Test
+    fun settingsAddExamDialogLight() = snap("settingsAddExamDialogLight", exams = sampleExams(dialog = addDialog()))
+
+    @Test
+    fun settingsAddExamDialogDark() = snap("settingsAddExamDialogDark", dark = true, exams = sampleExams(dialog = addDialog()))
+
+    @Test
+    fun settingsRemoveExamDialogLight() {
+        val back = ExamDialog.Edit(1, 1, "half-yearly", LocalDate.of(2026, 11, 23))
+        snap("settingsRemoveExamDialogLight", exams = sampleExams(dialog = ExamDialog.ConfirmRemove(1, "Science half-yearly", back)))
+    }
+
+    private fun addDialog() = ExamDialog.Edit(subjectId = 1, name = "half-yearly", date = LocalDate.of(2026, 11, 23))
 
     @Test
     @Config(qualifiers = "w400dp-h2400dp-mdpi")

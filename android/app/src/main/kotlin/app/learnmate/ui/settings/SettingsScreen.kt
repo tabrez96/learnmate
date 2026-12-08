@@ -105,6 +105,8 @@ fun SettingsScreen(
     subjects: SubjectsUiState = SubjectsUiState(loading = false),
     subjectActions: SubjectActions = SubjectActions(),
     now: ZonedDateTime = ZonedDateTime.now(),
+    exams: ExamsUiState = ExamsUiState(loading = false),
+    examActions: ExamActions = ExamActions(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LearnmateTheme.colors
@@ -116,10 +118,17 @@ fun SettingsScreen(
             is SettingsDialog.ChangePassword -> "Change fallback password"
             is SettingsDialog.DeleteData -> deleteTitle(state.family?.childName)
             null -> null
-        } ?: subjects.dialog?.title()
+        } ?: subjects.dialog?.title() ?: exams.dialog?.title()
     LearnmateDialogHost(
         title = dialogTitle,
-        onDismiss = { if (state.dialog != null) dialogActions.onDismiss() else subjectActions.onDismiss() },
+        onDismiss = {
+            when {
+                state.dialog != null -> dialogActions.onDismiss()
+                subjects.dialog != null -> subjectActions.onDismiss()
+                exams.dialog is ExamDialog.ConfirmRemove -> examActions.onCancelRemove()
+                else -> examActions.onDismiss()
+            }
+        },
         content = {
             Column(modifier.fillMaxSize().pageBackground(colors.paper, LearnmateTheme.surfaces)) {
                 LearnmateTopBar(leading = {
@@ -156,13 +165,25 @@ fun SettingsScreen(
                             } else {
                                 null
                             }
-                        SectionCard(s, state, Modifier.bringIntoViewRequester(requesters.getValue(s)), addSubject) {
+                        val addExam: (@Composable () -> Unit)? =
+                            if (s == SettingsSection.ExamDates) {
+                                {
+                                    GhostButton(
+                                        "+ Add exam",
+                                        examActions.onOpenAdd,
+                                        enabled = !exams.busy && !exams.loading && !exams.loadFailed && subjects.subjects.isNotEmpty(),
+                                    )
+                                }
+                            } else {
+                                addSubject
+                            }
+                        SectionCard(s, state, Modifier.bringIntoViewRequester(requesters.getValue(s)), addExam) {
                             when (s) {
                                 SettingsSection.Appearance -> AppearanceBody(appearance, onAppearance)
                                 SettingsSection.Telegram -> TelegramBody(state, onSendTest, onConnectTelegram)
                                 SettingsSection.PinAndPassword -> PinBody(state, onOpenChangePassword)
                                 SettingsSection.Subjects -> SubjectsBody(subjects, subjectActions, now)
-                                SettingsSection.ExamDates -> Unit
+                                SettingsSection.ExamDates -> ExamsBody(exams, examActions, now.toLocalDate())
                                 SettingsSection.Mentor -> MentorBody(state, onOutsideBooks)
                                 SettingsSection.DeleteData -> DeleteBody(state, onOpenDelete)
                             }
@@ -209,6 +230,9 @@ fun SettingsScreen(
                 null -> Unit
             }
             if (state.dialog == null) subjects.dialog?.let { SubjectDialogBody(it, subjects.busy || subjects.loading, subjectActions) }
+            if (state.dialog == null && subjects.dialog == null) {
+                exams.dialog?.let { ExamDialogBody(it, subjects.subjects, exams.busy || exams.loading, now.toLocalDate(), examActions) }
+            }
         },
     )
 }
@@ -451,6 +475,23 @@ fun SettingsRoute(
     val subjectsController = remember { SubjectsController(container.subjectRepository, container.materialRepository, scope) }
     LaunchedEffect(subjectsController) { subjectsController.load() }
     val subjects by subjectsController.state.collectAsState()
+    val examsController = remember { ExamsController(container.examRepository, scope) }
+    // Renamed or deleted subjects change exam rows, so reload on any change; this is also the first load.
+    LaunchedEffect(examsController, subjects.subjects.map { it.id to it.name }) { examsController.load() }
+    val exams by examsController.state.collectAsState()
+    val examActions =
+        ExamActions(
+            onRetryLoad = examsController::load,
+            onOpenAdd = examsController::openAdd,
+            onOpenEdit = examsController::openEdit,
+            onSubject = examsController::setSubject,
+            onName = examsController::setName,
+            onDate = examsController::setDate,
+            onOpenRemove = examsController::openRemove,
+            onCancelRemove = examsController::cancelRemove,
+            onSubmit = examsController::submit,
+            onDismiss = examsController::dismissDialog,
+        )
     val subjectActions =
         SubjectActions(
             onToggle = subjectsController::toggle,
@@ -497,5 +538,7 @@ fun SettingsRoute(
         dialogActions = actions,
         subjects = subjects,
         subjectActions = subjectActions,
+        exams = exams,
+        examActions = examActions,
     )
 }
