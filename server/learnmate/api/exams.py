@@ -3,7 +3,7 @@
 import datetime as dt
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,11 +17,14 @@ router = APIRouter(prefix="/api/v1")
 class ExamIn(BaseModel):
     subject_id: int
     date: dt.date
+    name: str | None = Field(default=None, max_length=60)
 
 
 class ExamPatch(BaseModel):
     subject_id: int | None = None
     date: dt.date | None = None
+    # None = unchanged; empty or whitespace clears the name.
+    name: str | None = Field(default=None, max_length=60)
 
 
 class ExamOut(BaseModel):
@@ -29,6 +32,11 @@ class ExamOut(BaseModel):
     subject_id: int
     subject_name: str
     date: dt.date
+    name: str | None = None
+
+
+def _clean(name: str | None) -> str | None:
+    return (name or "").strip() or None
 
 
 def _out(db: Session, exam: Exam) -> ExamOut:
@@ -38,6 +46,7 @@ def _out(db: Session, exam: Exam) -> ExamOut:
         subject_id=exam.subject_id,
         subject_name=subject.name if subject else "",
         date=exam.date,
+        name=exam.name,
     )
 
 
@@ -70,7 +79,13 @@ def list_exams(db: DbSession, subject_id: int | None = None) -> list[ExamOut]:
     if subject_id is not None:
         query = query.where(Exam.subject_id == subject_id)
     return [
-        ExamOut(id=e.id, subject_id=e.subject_id, subject_name=name, date=e.date)
+        ExamOut(
+            id=e.id,
+            subject_id=e.subject_id,
+            subject_name=name,
+            date=e.date,
+            name=e.name,
+        )
         for e, name in db.execute(query)
     ]
 
@@ -80,7 +95,7 @@ def create_exam(
     body: ExamIn, request: Request, db: DbSession, settings: AppSettings
 ) -> ExamOut:
     _check(db, request, settings, body.subject_id, body.date, None)
-    exam = Exam(subject_id=body.subject_id, date=body.date)
+    exam = Exam(subject_id=body.subject_id, date=body.date, name=_clean(body.name))
     db.add(exam)
     db.commit()
     return _out(db, exam)
@@ -102,6 +117,8 @@ def update_exam(
     _check(db, request, settings, subject_id, date, exam.id)
     exam.subject_id = subject_id
     exam.date = date
+    if body.name is not None:
+        exam.name = _clean(body.name)
     db.commit()
     return _out(db, exam)
 

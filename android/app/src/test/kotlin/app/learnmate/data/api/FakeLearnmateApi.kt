@@ -88,7 +88,13 @@ fun materialDto(
     createdAt = "2026-01-01T10:00:00Z",
 )
 
-fun examDto(id: Long = 5) = ExamDto(id = id, subjectId = 3, subjectName = "Science", date = "2026-12-01")
+fun examDto(
+    id: Long = 5,
+    name: String? = null,
+    subjectId: Long = 3,
+    subjectName: String = "Science",
+    date: String = "2026-12-01",
+) = ExamDto(id = id, subjectId = subjectId, subjectName = subjectName, name = name, date = date)
 
 fun planDto() =
     PlanDto(
@@ -227,6 +233,9 @@ class FakeLearnmateApi : LearnmateApi {
     var putFallbackGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var fallbackCodeGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var exams = listOf(examDto())
+
+    /** Each [exams] call takes the next gate and answers with the list as it was at call time once it completes. */
+    val examsGates = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
     var exam = examDto()
     var figureBytes = byteArrayOf(1, 2, 3)
     var telegramCodeValue = "abc123"
@@ -513,7 +522,9 @@ class FakeLearnmateApi : LearnmateApi {
     override suspend fun exams(subjectId: Long?): List<ExamDto> {
         hit("exams")
         examQueries += subjectId
-        return exams
+        val snapshot = exams
+        examsGates.removeFirstOrNull()?.await()
+        return snapshot
     }
 
     override suspend fun createExam(body: ExamRequestDto): ExamDto {

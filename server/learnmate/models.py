@@ -222,6 +222,7 @@ class Exam(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     subject_id: Mapped[int] = _cascade_fk("subject.id")
     date: Mapped[dt.date] = mapped_column(Date)
+    name: Mapped[str | None] = mapped_column(String(60))
 
 
 class StudySession(Base):

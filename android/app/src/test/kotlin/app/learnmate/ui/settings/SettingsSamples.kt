@@ -1,5 +1,6 @@
 package app.learnmate.ui.settings
 
+import app.learnmate.data.api.ExamDto
 import app.learnmate.data.api.FamilyDto
 import app.learnmate.data.api.GradeDto
 import app.learnmate.data.api.MaterialDto
@@ -77,3 +78,14 @@ internal fun sampleSubjects(
     materials: List<MaterialDto> = if (open == 1L) newestFirst(sampleMaterials()) else emptyList(),
     dialog: SubjectDialog? = null,
 ) = SubjectsUiState(loading = false, subjects = sampleSubjectList(), openId = open, materials = materials, dialog = dialog)
+
+internal fun sampleExamList() =
+    listOf(
+        ExamDto(id = 2, subjectId = 2, subjectName = "Maths", name = "unit test", date = "2026-12-04"),
+        ExamDto(id = 1, subjectId = 1, subjectName = "Science", name = "half-yearly", date = "2026-11-23"),
+    )
+
+internal fun sampleExams(
+    exams: List<ExamDto> = sampleExamList(),
+    dialog: ExamDialog? = null,
+) = ExamsUiState(loading = false, exams = exams, dialog = dialog)

@@ -15,13 +15,15 @@ class ExamRepository(
     suspend fun create(
         subjectId: Long,
         date: LocalDate,
-    ): ExamDto = apiCall { api.createExam(ExamRequestDto(subjectId, date.toString())) }
+        name: String? = null,
+    ): ExamDto = apiCall { api.createExam(ExamRequestDto(subjectId, date.toString(), name)) }
 
     suspend fun update(
         id: Long,
         subjectId: Long? = null,
         date: LocalDate? = null,
-    ): ExamDto = apiCall { api.patchExam(id, ExamPatchDto(subjectId, date?.toString())) }
+        name: String? = null,
+    ): ExamDto = apiCall { api.patchExam(id, ExamPatchDto(subjectId, date?.toString(), name)) }
 
     suspend fun delete(id: Long) = apiCall { api.deleteExam(id) }
 }
