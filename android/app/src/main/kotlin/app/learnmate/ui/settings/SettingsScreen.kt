@@ -71,6 +71,7 @@ import app.learnmate.ui.theme.LearnmateSpacing
 import app.learnmate.ui.theme.LearnmateTheme
 import app.learnmate.ui.theme.pageBackground
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
 
 data class SettingsDialogActions(
     val onDismiss: () -> Unit = {},
@@ -101,6 +102,9 @@ fun SettingsScreen(
     onOpenChangePassword: () -> Unit,
     onOpenDelete: () -> Unit,
     dialogActions: SettingsDialogActions,
+    subjects: SubjectsUiState = SubjectsUiState(loading = false),
+    subjectActions: SubjectActions = SubjectActions(),
+    now: ZonedDateTime = ZonedDateTime.now(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LearnmateTheme.colors
@@ -112,10 +116,10 @@ fun SettingsScreen(
             is SettingsDialog.ChangePassword -> "Change fallback password"
             is SettingsDialog.DeleteData -> deleteTitle(state.family?.childName)
             null -> null
-        }
+        } ?: subjects.dialog?.title()
     LearnmateDialogHost(
         title = dialogTitle,
-        onDismiss = dialogActions.onDismiss,
+        onDismiss = { if (state.dialog != null) dialogActions.onDismiss() else subjectActions.onDismiss() },
         content = {
             Column(modifier.fillMaxSize().pageBackground(colors.paper, LearnmateTheme.surfaces)) {
                 LearnmateTopBar(leading = {
@@ -144,17 +148,20 @@ fun SettingsScreen(
                         }
                     }
                     val section: @Composable (SettingsSection) -> Unit = { s ->
-                        SectionCard(s, state, Modifier.bringIntoViewRequester(requesters.getValue(s))) {
+                        val addSubject: (@Composable () -> Unit)? =
+                            if (s == SettingsSection.Subjects && !subjects.loading && !subjects.loadFailed &&
+                                subjects.subjects.isNotEmpty()
+                            ) {
+                                { SecondaryButton("+ Add subject", subjectActions.onOpenAdd, enabled = !subjects.busy) }
+                            } else {
+                                null
+                            }
+                        SectionCard(s, state, Modifier.bringIntoViewRequester(requesters.getValue(s)), addSubject) {
                             when (s) {
                                 SettingsSection.Appearance -> AppearanceBody(appearance, onAppearance)
                                 SettingsSection.Telegram -> TelegramBody(state, onSendTest, onConnectTelegram)
                                 SettingsSection.PinAndPassword -> PinBody(state, onOpenChangePassword)
-                                SettingsSection.Subjects ->
-                                    Text(
-                                        "Each subject holds its own material. Sessions start by picking a subject.",
-                                        color = colors.inkSoft,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
+                                SettingsSection.Subjects -> SubjectsBody(subjects, subjectActions, now)
                                 SettingsSection.ExamDates -> Unit
                                 SettingsSection.Mentor -> MentorBody(state, onOutsideBooks)
                                 SettingsSection.DeleteData -> DeleteBody(state, onOpenDelete)
@@ -201,6 +208,7 @@ fun SettingsScreen(
                 is SettingsDialog.DeleteData -> DeleteDialog(d, state.busy, dialogActions)
                 null -> Unit
             }
+            if (state.dialog == null) subjects.dialog?.let { SubjectDialogBody(it, subjects.busy || subjects.loading, subjectActions) }
         },
     )
 }
@@ -219,18 +227,22 @@ private fun SectionCard(
     section: SettingsSection,
     state: SettingsUiState,
     modifier: Modifier,
+    action: (@Composable () -> Unit)?,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LearnmateTheme.colors
     val needsFamily =
         section in setOf(SettingsSection.Telegram, SettingsSection.PinAndPassword, SettingsSection.Mentor, SettingsSection.DeleteData)
     LearnmateCard(modifier.fillMaxWidth().testTag("settings-section-${section.name}")) {
-        Text(
-            if (section == SettingsSection.PinAndPassword) "PIN and fallback password" else section.label,
-            Modifier.semantics { heading() },
-            color = colors.ink,
-            style = MaterialTheme.typography.titleLarge,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (section == SettingsSection.PinAndPassword) "PIN and fallback password" else section.label,
+                Modifier.weight(1f).semantics { heading() },
+                color = colors.ink,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            action?.invoke()
+        }
         if (needsFamily && state.loading) {
             Box(Modifier.fillMaxWidth().height(48.dp).background(colors.line, LearnmateShapes.button))
         } else {
@@ -431,10 +443,28 @@ private fun ColumnScope.DeleteDialog(
 fun SettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
+    onAddMaterial: (Long) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember { SettingsController(container.familyRepository, scope) }
     LaunchedEffect(controller) { controller.load() }
+    val subjectsController = remember { SubjectsController(container.subjectRepository, container.materialRepository, scope) }
+    LaunchedEffect(subjectsController) { subjectsController.load() }
+    val subjects by subjectsController.state.collectAsState()
+    val subjectActions =
+        SubjectActions(
+            onToggle = subjectsController::toggle,
+            onRetryLoad = subjectsController::load,
+            onRetryMaterials = subjectsController::retryMaterials,
+            onOpenAdd = subjectsController::openAdd,
+            onAddMaterial = onAddMaterial,
+            onOpenRename = subjectsController::openRename,
+            onOpenDeleteSubject = subjectsController::openDeleteSubject,
+            onOpenDeleteMaterial = subjectsController::openDeleteMaterial,
+            onName = subjectsController::setName,
+            onSubmit = subjectsController::submit,
+            onDismiss = subjectsController::dismissDialog,
+        )
     val state by controller.state.collectAsState()
     val appearance by container.appearanceRepository.appearance.collectAsState(initial = null)
     val systemDark = isSystemInDarkTheme()
@@ -465,5 +495,7 @@ fun SettingsRoute(
         onOpenChangePassword = controller::openChangePassword,
         onOpenDelete = controller::openDeleteData,
         dialogActions = actions,
+        subjects = subjects,
+        subjectActions = subjectActions,
     )
 }
