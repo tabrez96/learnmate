@@ -55,6 +55,13 @@ class SubjectsController(
         }
     }
 
+    /** Reloads the list and opens [id] with fresh material, after the add-material dialog saved something. */
+    fun showSubject(id: Long) {
+        _state.update { it.copy(openId = id, materials = emptyList(), materialsLoading = true, materialsFailed = false) }
+        load()
+        loadMaterials(id)
+    }
+
     fun retryMaterials() {
         val id = _state.value.openId ?: return
         _state.update { it.copy(materialsLoading = true, materialsFailed = false) }

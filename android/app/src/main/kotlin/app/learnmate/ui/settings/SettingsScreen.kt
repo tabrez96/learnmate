@@ -1,5 +1,8 @@
 package app.learnmate.ui.settings
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -27,12 +30,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -43,7 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.learnmate.AppContainer
+import app.learnmate.data.classroom.ClassroomAuthResult
+import app.learnmate.data.materials.uploadFile
 import app.learnmate.data.settings.Appearance
+import app.learnmate.domain.WORD_MIME
 import app.learnmate.ui.components.AlertTone
 import app.learnmate.ui.components.ChipTone
 import app.learnmate.ui.components.DangerButton
@@ -107,6 +115,8 @@ fun SettingsScreen(
     now: ZonedDateTime = ZonedDateTime.now(),
     exams: ExamsUiState = ExamsUiState(loading = false),
     examActions: ExamActions = ExamActions(),
+    addMaterial: AddMaterialUiState = AddMaterialUiState(),
+    addMaterialActions: AddMaterialActions = AddMaterialActions(),
     modifier: Modifier = Modifier,
 ) {
     val colors = LearnmateTheme.colors
@@ -118,7 +128,8 @@ fun SettingsScreen(
             is SettingsDialog.ChangePassword -> "Change fallback password"
             is SettingsDialog.DeleteData -> deleteTitle(state.family?.childName)
             null -> null
-        } ?: subjects.dialog?.title() ?: exams.dialog?.title()
+        } ?: subjects.dialog?.title() ?: exams.dialog?.title() ?: addMaterial.takeIf { it.open }?.title()
+    val otherDialog = state.dialog != null || subjects.dialog != null || exams.dialog != null
     LearnmateDialogHost(
         title = dialogTitle,
         onDismiss = {
@@ -126,9 +137,11 @@ fun SettingsScreen(
                 state.dialog != null -> dialogActions.onDismiss()
                 subjects.dialog != null -> subjectActions.onDismiss()
                 exams.dialog is ExamDialog.ConfirmRemove -> examActions.onCancelRemove()
-                else -> examActions.onDismiss()
+                exams.dialog != null -> examActions.onDismiss()
+                else -> addMaterialActions.onDismiss()
             }
         },
+        onClose = if (!otherDialog && addMaterial.open && addMaterial.newSubject == null) addMaterialActions.onDismiss else null,
         content = {
             Column(modifier.fillMaxSize().pageBackground(colors.paper, LearnmateTheme.surfaces)) {
                 LearnmateTopBar(leading = {
@@ -233,6 +246,7 @@ fun SettingsScreen(
             if (state.dialog == null && subjects.dialog == null) {
                 exams.dialog?.let { ExamDialogBody(it, subjects.subjects, exams.busy || exams.loading, now.toLocalDate(), examActions) }
             }
+            if (!otherDialog && addMaterial.open) AddMaterialDialogBody(addMaterial, addMaterialActions)
         },
     )
 }
@@ -467,14 +481,81 @@ private fun ColumnScope.DeleteDialog(
 fun SettingsRoute(
     container: AppContainer,
     onBack: () -> Unit,
-    onAddMaterial: (Long) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val resolver = LocalContext.current.contentResolver
+    val authorizer = container.classroomAuthorizer
+    // Saved when a picker opens: the activity may be recreated before the result comes back.
+    var pendingSubject by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingLink by rememberSaveable { mutableStateOf<String?>(null) }
     val controller = remember { SettingsController(container.familyRepository, scope) }
     LaunchedEffect(controller) { controller.load() }
     val subjectsController = remember { SubjectsController(container.subjectRepository, container.materialRepository, scope) }
     LaunchedEffect(subjectsController) { subjectsController.load() }
     val subjects by subjectsController.state.collectAsState()
+    // Saved so the dialog comes back when the activity is recreated while a picker or consent screen is open.
+    var materialDialogFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    val addMaterialController =
+        remember {
+            AddMaterialController(
+                container.subjectRepository,
+                container.materialRepository,
+                scope,
+                onSubjectCreated = subjectsController::load,
+                onClosed = { id ->
+                    materialDialogFor = null
+                    if (id != null) subjectsController.showSubject(id)
+                },
+            ).also { c -> materialDialogFor?.let { c.open(it, subjects.subjects) } }
+        }
+    LaunchedEffect(subjects.subjects) { addMaterialController.setSubjects(subjects.subjects) }
+    val addMaterial by addMaterialController.state.collectAsState()
+    val pickFiles =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            addMaterialController.upload(uris.map { resolver.uploadFile(it) }, pendingSubject)
+        }
+    val consent =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+            val link = pendingLink ?: return@rememberLauncherForActivityResult
+            val id = pendingSubject ?: return@rememberLauncherForActivityResult
+            addMaterialController.onClassroomAuth(authorizer.fromConsent(res.resultCode, res.data), link, id)
+        }
+    val addMaterialActions =
+        AddMaterialActions(
+            onSubject = addMaterialController::selectSubject,
+            onNewSubject = addMaterialController::startNewSubject,
+            onNewSubjectName = addMaterialController::setNewSubjectName,
+            onSaveNewSubject = addMaterialController::saveNewSubject,
+            onCancelNewSubject = addMaterialController::cancelNewSubject,
+            onChooseFiles = {
+                pendingSubject = addMaterial.subjectId
+                materialDialogFor = addMaterial.subjectId
+                pickFiles.launch(arrayOf("image/*", "application/pdf", WORD_MIME))
+            },
+            onLink = addMaterialController::setLink,
+            onSave = {
+                val s = addMaterialController.state.value
+                if (addMaterialController.save() == SaveStep.NeedsToken) {
+                    val link = s.link.trim()
+                    val id = s.subjectId!!
+                    pendingLink = link
+                    pendingSubject = id
+                    materialDialogFor = id
+                    scope.launch {
+                        when (val r = authorizer.authorize()) {
+                            is ClassroomAuthResult.NeedsConsent ->
+                                try {
+                                    consent.launch(r.request)
+                                } catch (_: ActivityNotFoundException) {
+                                    addMaterialController.onClassroomAuth(ClassroomAuthResult.Blocked, link, id)
+                                }
+                            else -> addMaterialController.onClassroomAuth(r, link, id)
+                        }
+                    }
+                }
+            },
+            onDismiss = addMaterialController::dismiss,
+        )
     val examsController = remember { ExamsController(container.examRepository, scope) }
     // Renamed or deleted subjects change exam rows, so reload on any change; this is also the first load.
     LaunchedEffect(examsController, subjects.subjects.map { it.id to it.name }) { examsController.load() }
@@ -498,7 +579,10 @@ fun SettingsRoute(
             onRetryLoad = subjectsController::load,
             onRetryMaterials = subjectsController::retryMaterials,
             onOpenAdd = subjectsController::openAdd,
-            onAddMaterial = onAddMaterial,
+            onAddMaterial = { id ->
+                materialDialogFor = id
+                addMaterialController.open(id, subjectsController.state.value.subjects)
+            },
             onOpenRename = subjectsController::openRename,
             onOpenDeleteSubject = subjectsController::openDeleteSubject,
             onOpenDeleteMaterial = subjectsController::openDeleteMaterial,
@@ -540,5 +624,7 @@ fun SettingsRoute(
         subjectActions = subjectActions,
         exams = exams,
         examActions = examActions,
+        addMaterial = addMaterial,
+        addMaterialActions = addMaterialActions,
     )
 }

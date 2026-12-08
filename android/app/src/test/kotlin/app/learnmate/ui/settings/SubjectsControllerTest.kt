@@ -63,6 +63,30 @@ class SubjectsControllerTest {
         }
 
     @Test
+    fun `showSubject reloads subjects and opens the subject with fresh material`() =
+        runTest {
+            val c = loaded()
+            api.subjects = listOf(SubjectDto(3, "Science", "flask", 3), SubjectDto(4, "Maths", "calculator", 1))
+            api.materialsBySubject[4] = listOf(mat(5, 4, "2026-01-02T10:00:00Z"), mat(6, 4, "2026-01-04T10:00:00Z"))
+            c.showSubject(4)
+            assertTrue(c.state.value.materialsLoading)
+            runCurrent()
+            assertEquals(4L, c.state.value.openId)
+            assertEquals(
+                listOf(6L, 5L),
+                c.state.value.materials
+                    .map { it.id },
+            )
+            assertEquals(
+                3,
+                c.state.value.subjects
+                    .first { it.id == 3L }
+                    .materialCount,
+            )
+            assertFalse(c.state.value.materialsLoading)
+        }
+
+    @Test
     fun `toggle opens one at a time`() =
         runTest {
             val c = loaded()

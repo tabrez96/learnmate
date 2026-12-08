@@ -26,8 +26,9 @@ class SettingsScreenshotTest {
         dark: Boolean = false,
         subjects: SubjectsUiState = sampleSubjects(),
         exams: ExamsUiState = sampleExams(),
+        addMaterial: AddMaterialUiState = AddMaterialUiState(),
     ) {
-        compose.setContent { Screen(state, dark, subjects, exams) }
+        compose.setContent { Screen(state, dark, subjects, exams, addMaterial) }
         compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name.png")
     }
 
@@ -37,6 +38,7 @@ class SettingsScreenshotTest {
         dark: Boolean,
         subjects: SubjectsUiState,
         exams: ExamsUiState,
+        addMaterial: AddMaterialUiState,
     ) = LearnmateTheme(darkTheme = dark) {
         SettingsScreen(
             state,
@@ -56,6 +58,8 @@ class SettingsScreenshotTest {
             SubjectActions(),
             SAMPLE_NOW,
             exams,
+            ExamActions(),
+            addMaterial,
         )
     }
 
@@ -101,6 +105,12 @@ class SettingsScreenshotTest {
     }
 
     private fun addDialog() = ExamDialog.Edit(subjectId = 1, name = "half-yearly", date = LocalDate.of(2026, 11, 23))
+
+    @Test
+    fun settingsAddMaterialLight() = snap("settingsAddMaterialLight", addMaterial = sampleAddMaterial())
+
+    @Test
+    fun settingsAddMaterialDark() = snap("settingsAddMaterialDark", dark = true, addMaterial = sampleAddMaterial())
 
     @Test
     @Config(qualifiers = "w400dp-h2400dp-mdpi")

@@ -2,14 +2,17 @@ package app.learnmate.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,10 +25,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
@@ -47,6 +54,7 @@ fun LearnmateDialogHost(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
     centerTitle: Boolean = false,
+    onClose: (() -> Unit)? = null,
     dialog: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LearnmateTheme.colors
@@ -80,13 +88,33 @@ fun LearnmateDialogHost(
                     },
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    title,
-                    Modifier.then(if (centerTitle) Modifier.fillMaxWidth() else Modifier).semantics { heading() },
-                    color = colors.ink,
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = if (centerTitle) TextAlign.Center else null,
-                )
+                val heading: @Composable (Modifier) -> Unit = { modifier ->
+                    Text(
+                        title,
+                        modifier.then(if (centerTitle) Modifier.fillMaxWidth() else Modifier).semantics { heading() },
+                        color = colors.ink,
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = if (centerTitle) TextAlign.Center else null,
+                    )
+                }
+                if (onClose == null) {
+                    heading(Modifier)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        heading(Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(LearnmateShapes.button)
+                                .clickable(role = Role.Button, onClickLabel = "Close") { onClose() }
+                                .semantics { contentDescription = "Close" }
+                                .testTag("dialog-close"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("×", color = colors.blueText, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
                 dialog()
             }
         }
