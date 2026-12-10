@@ -112,6 +112,15 @@ class SettingsScreenshotTest {
     @Test
     fun settingsAddMaterialDark() = snap("settingsAddMaterialDark", dark = true, addMaterial = sampleAddMaterial())
 
+    private fun blockedMaterial() = sampleAddMaterial().copy(link = "https://classroom.google.com/c/NjQ1MjE", classroomBlocked = true)
+
+    @Test
+    fun settingsAddMaterialClassroomBlockedLight() = snap("settingsAddMaterialClassroomBlockedLight", addMaterial = blockedMaterial())
+
+    @Test
+    fun settingsAddMaterialClassroomBlockedDark() =
+        snap("settingsAddMaterialClassroomBlockedDark", dark = true, addMaterial = blockedMaterial())
+
     @Test
     @Config(qualifiers = "w400dp-h2400dp-mdpi")
     fun settingsPhoneLight() = snap("settingsPhoneLight")

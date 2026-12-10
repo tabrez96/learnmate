@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.learnmate.data.settings.Appearance
+import app.learnmate.ui.material.CLASSROOM_BLOCKED
 import app.learnmate.ui.material.S02Alert
 import app.learnmate.ui.theme.LearnmateTheme
 import org.junit.Assert.assertEquals
@@ -131,6 +133,18 @@ class AddMaterialSectionTest {
             }
         }
         compose.onNodeWithTag("dialog-close").performClick()
+        assertEquals(1, called)
+    }
+
+    @Test
+    fun blockedKeepsTheUploadFallback() {
+        var called = 0
+        show(
+            sampleAddMaterial().copy(link = "https://classroom.google.com/c/NjQ1MjE", classroomBlocked = true),
+            AddMaterialActions(onChooseFiles = { called++ }),
+        )
+        compose.onNodeWithTag("material-classroom-blocked").assertTextContains(CLASSROOM_BLOCKED)
+        compose.onNodeWithTag("material-upload").assertIsDisplayed().performClick()
         assertEquals(1, called)
     }
 }

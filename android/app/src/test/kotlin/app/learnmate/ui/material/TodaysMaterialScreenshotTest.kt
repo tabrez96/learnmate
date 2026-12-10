@@ -92,18 +92,39 @@ class TodaysMaterialScreenshotTest {
     @Config(qualifiers = "w1280dp-h1000dp-mdpi")
     fun classroomBlockedDark() = snap("classroomBlockedDark", classroomBlocked, dark = true)
 
+    private val classroomInvalid =
+        failedState.copy(
+            classroomLink = "https://classroom.google.com/c/NjQ1MjE",
+            classroomError =
+                "This isn't a Google Classroom assignment or material link. " +
+                    "Open the post in Classroom, copy its link and paste it here.",
+        )
+
     @Test
     @Config(qualifiers = "w1280dp-h1000dp-mdpi")
-    fun classroomInvalidLight() =
-        snap(
-            "classroomInvalidLight",
-            failedState.copy(
-                classroomLink = "https://classroom.google.com/c/NjQ1MjE",
-                classroomError =
-                    "This isn't a Google Classroom assignment or material link. " +
-                        "Open the post in Classroom, copy its link and paste it here.",
-            ),
+    fun classroomInvalidLight() = snap("classroomInvalidLight", classroomInvalid)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp-mdpi")
+    fun classroomInvalidDark() = snap("classroomInvalidDark", classroomInvalid, dark = true)
+
+    private val classroomReading =
+        main.copy(
+            uploads =
+                listOf(
+                    readingUpload().copy(
+                        fileName = CLASSROOM_ROW_NAME,
+                        classroom = true,
+                        material = readingUpload().material!!.copy(kind = "classroom", title = "Photosynthesis worksheet"),
+                    ),
+                ),
         )
+
+    @Test
+    fun classroomReadingLight() = snap("classroomReadingLight", classroomReading)
+
+    @Test
+    fun classroomReadingDark() = snap("classroomReadingDark", classroomReading, dark = true)
 
     @Test
     fun addSubjectDialogLight() = snap("addSubjectDialogLight", main.copy(addSubjectOpen = true, addSubjectName = "Art"))
