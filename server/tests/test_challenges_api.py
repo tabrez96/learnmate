@@ -320,3 +320,24 @@ def test_progress_badges_count_challenges(client: TestClient) -> None:
     assert "first_challenge" in body["badges"]
     assert body["completed_challenges"] == 1
     assert body["badge_count"] == len(body["badges"])
+
+
+def test_bonus_keeps_the_grade(client: TestClient) -> None:
+    session_id, _ = _setup(client)
+    _spy(client)
+    graded = client.post(f"{API}/sessions/{session_id}/tests").json()
+    _run(client, graded["id"], [0, 0, 0, 0, 1])
+    before = client.get(f"{API}/tests/{graded['id']}").json()
+    with client.app.state.session_factory() as db:
+        row = db.get(StudyTest, graded["id"])
+        grade = (row.score_pct, row.band)
+    points = client.get(f"{API}/progress").json()["points"]
+    bonus = _create(client, session_id, "bonus").json()
+    _run(client, bonus["id"], [0, 0, 0])
+    after = client.get(f"{API}/tests/{graded['id']}").json()
+    assert after["result"] == before["result"]
+    assert before["result"]["score_pct"] == 80
+    with client.app.state.session_factory() as db:
+        row = db.get(StudyTest, graded["id"])
+        assert (row.score_pct, row.band) == grade
+    assert client.get(f"{API}/progress").json()["points"] == points + 30

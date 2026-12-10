@@ -256,7 +256,7 @@ def _grade(db: Session, settings: Settings, clock: Clock, test: StudyTest) -> No
                 if row.started_at
                 else 0
             )
-            enqueue(
+            queued = enqueue(
                 db,
                 templates.grade(
                     family.child_name,
@@ -269,6 +269,7 @@ def _grade(db: Session, settings: Settings, clock: Clock, test: StudyTest) -> No
                     studied,
                 ),
             )
+            test.grade_outbox_id = queued.id
 
 
 def _finish_ungraded(db: Session, clock: Clock, test: StudyTest) -> None:

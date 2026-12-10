@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import json
 
@@ -23,6 +24,8 @@ from learnmate.models import (
     StudyTest,
     Subject,
 )
+from learnmate.telegram.outbox import deliver_due
+from learnmate.telegram.sender import FakeSender
 
 API = "/api/v1"
 MON = dt.datetime(2026, 1, 5, 9, 0)
@@ -304,6 +307,7 @@ def test_last_answer_grades_and_queues_grade(client: TestClient) -> None:
         "total": 5,
         "points": 80,
         "grade_queued": True,
+        "grade_delivery": None,  # the family has no Telegram chat
     }
     with client.app.state.session_factory() as db:
         test = db.get(StudyTest, test_id)
@@ -406,3 +410,46 @@ def test_deleted_chunk_has_no_source(client: TestClient) -> None:
             q.chunk_id = None
         db.commit()
     assert _answer(client, test_id, 0, 0).json()["source"] is None
+
+
+def _link_chat(client: TestClient) -> None:
+    with client.app.state.session_factory() as db:
+        db.get(Family, FAMILY_ID).telegram_chat_id = 555
+        db.commit()
+
+
+def _delivery(client: TestClient, test_id: int) -> str | None:
+    r = client.get(f"{API}/tests/{test_id}")
+    return r.json()["result"]["grade_delivery"]
+
+
+def _deliver(client: TestClient, sender: FakeSender) -> None:
+    with client.app.state.session_factory() as db:
+        asyncio.run(deliver_due(db, sender, client.app.state.clock))
+
+
+def test_grade_delivery_pending_retrying_sent(client: TestClient) -> None:
+    session_id, _ = _setup(client, daily=True)
+    _spy(client)
+    _link_chat(client)
+    test_id = _create(client, session_id).json()["id"]
+    _run(client, test_id, [0] * 5)
+    assert _delivery(client, test_id) == "pending"
+    sender = FakeSender()
+    sender.fail_next()
+    _deliver(client, sender)
+    assert _delivery(client, test_id) == "retrying"
+    client.app.state.clock.advance(seconds=60)
+    _deliver(client, sender)
+    assert _delivery(client, test_id) == "sent"
+
+
+def test_grade_delivery_null_without_telegram(client: TestClient) -> None:
+    session_id, _ = _setup(client, daily=True)
+    _spy(client)
+    test_id = _create(client, session_id).json()["id"]
+    body = _run(client, test_id, [0] * 5).json()
+    assert body["test"]["result"]["grade_delivery"] is None
+    with client.app.state.session_factory() as db:
+        row = _grade_rows(client)[0]
+        assert db.get(StudyTest, test_id).grade_outbox_id == row.id

@@ -1,4 +1,5 @@
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, inspect, text
@@ -95,3 +96,40 @@ def test_check_constraint_rejects_bad_kind(db: Session, chunk: Chunk) -> None:
 def test_app_has_session_factory(client, settings: Settings) -> None:
     assert isinstance(client.app.state.session_factory, sessionmaker)
     assert settings.database_url.endswith("learnmate.db")
+
+
+def _seed_test_with_questions(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO test (kind, status, graded) VALUES ('daily', 'done', 1)")
+        )
+        for position in range(3):
+            conn.execute(
+                text(
+                    "INSERT INTO question (test_id, position, prompt, options_json, correct_index) "
+                    "VALUES (1, :p, 'Q', '[]', 0)"
+                ),
+                {"p": position},
+            )
+
+
+def _count(engine: Engine, table: str) -> int:
+    with engine.connect() as conn:
+        return conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+def test_migration_0008_keeps_questions(engine: Engine, alembic_config) -> None:
+    command.downgrade(alembic_config, "0007")
+    _seed_test_with_questions(engine)
+    command.upgrade(alembic_config, "head")
+    assert _count(engine, "question") == 3
+    command.downgrade(alembic_config, "0007")
+    assert _count(engine, "test") == 1
+    assert _count(engine, "question") == 3
+    assert "grade_outbox_id" not in {
+        c["name"] for c in inspect(engine).get_columns("test")
+    }
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+    command.upgrade(alembic_config, "head")
+    assert _count(engine, "question") == 3

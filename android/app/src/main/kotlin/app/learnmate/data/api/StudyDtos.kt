@@ -153,6 +153,8 @@ data class TestResultDto(
     val total: Int,
     val points: Int,
     @SerialName("grade_queued") val gradeQueued: Boolean,
+    /** sent | pending | retrying; null when no Telegram message exists for the grade. */
+    @SerialName("grade_delivery") val gradeDelivery: String? = null,
 )
 
 val UNGRADED_TEST_KINDS = setOf("warmup", "challenge", "bonus")

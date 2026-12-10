@@ -333,6 +333,10 @@ class StudyTest(Base):
     band: Mapped[str | None] = mapped_column(String(1))
     created_at: Mapped[dt.datetime] = _clock_stamp()
     finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime)
+    # The grade's Telegram message; null for ungraded tests and tests without a session.
+    grade_outbox_id: Mapped[int | None] = mapped_column(
+        ForeignKey("outbox.id", ondelete="SET NULL")
+    )
 
 
 class Question(Base):

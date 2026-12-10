@@ -6,10 +6,11 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from learnmate.api.deps import AppSettings, DbSession
+from learnmate.api.family import FAMILY_ID
 from learnmate.assess import service
-from learnmate.assess.rules import AssessError
+from learnmate.assess.rules import AssessError, grade_delivery
 from learnmate.challenges.rules import challenge_points
-from learnmate.models import Question, StudyTest
+from learnmate.models import Family, Outbox, Question, StudyTest
 from learnmate.plan.progress import test_points
 from learnmate.plan.rules import PlanError
 
@@ -39,6 +40,7 @@ class ResultOut(BaseModel):
     total: int
     points: int
     grade_queued: bool
+    grade_delivery: str | None  # sent | pending | retrying; null: nobody to tell
 
 
 class TestOut(BaseModel):
@@ -83,6 +85,15 @@ def _source(sources: dict[int, dict], question: Question) -> SourceOut | None:
     return SourceOut(**found) if found else None
 
 
+def _delivery(db: DbSession, test: StudyTest) -> str | None:
+    """Where the grade message stands; null when no one is linked to receive it."""
+    family = db.get(Family, FAMILY_ID)
+    if family is None or family.telegram_chat_id is None or not test.grade_outbox_id:
+        return None
+    box = db.get(Outbox, test.grade_outbox_id)
+    return grade_delivery(box.status, box.attempts) if box else None
+
+
 def test_out(db: DbSession, test: StudyTest) -> TestOut:
     questions = service.questions_of(db, test.id)
     sources = service.sources_of(db, [q.chunk_id for q in questions if q.chunk_id])
@@ -110,6 +121,7 @@ def test_out(db: DbSession, test: StudyTest) -> TestOut:
             total=len(questions),
             points=points,
             grade_queued=test.session_id is not None,
+            grade_delivery=_delivery(db, test),
         )
     return TestOut(
         id=test.id,

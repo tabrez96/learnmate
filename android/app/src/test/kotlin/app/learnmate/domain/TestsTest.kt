@@ -48,4 +48,26 @@ class TestsTest {
         assertFalse(resumesTest(null, plan("test")))
         assertFalse(resumesTest(21, plan("lesson")))
     }
+
+    @Test
+    fun `result copy`() {
+        assertEquals("Bonus challenge", testKindChip("bonus"))
+        assertEquals("Daily test · Photosynthesis", resultChip("daily", "Photosynthesis"))
+        assertEquals("Daily test", resultChip("daily", " "))
+        assertEquals("80%", scoreLabel(80))
+        assertEquals("B · 4 of 5 right", bandLine("B", 4, 5))
+        assertEquals("Great work, Omar!", greeting("Omar"))
+        assertEquals("Great work!", greeting(null))
+        assertEquals("+80", pointsTile(80))
+        assertEquals("Lv 4", levelTile(4))
+        assertEquals("Right answer: Water", rightAnswerLine("Water"))
+        assertEquals("Bonus challenge done: +30 points.", bonusLine(30))
+    }
+
+    @Test
+    fun `badge cards are keyed by the server's ids`() {
+        assertEquals("New badge: 7-day streak" to "7 days in a row. Keep it going!", badgeCard("streak_7"))
+        assertEquals("New badge: Scholar" to "You reached level 5.", badgeCard("level_5"))
+        assertEquals("New badge" to "", badgeCard("mystery"))
+    }
 }
