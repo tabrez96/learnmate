@@ -33,9 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.learnmate.AppContainer
+import app.learnmate.data.api.ApiError
 import app.learnmate.data.api.TestAnswerDto
 import app.learnmate.data.api.TestDto
 import app.learnmate.data.api.TestQuestionDto
+import app.learnmate.data.assess.ChallengeKind
 import app.learnmate.data.settings.Appearance
 import app.learnmate.domain.feedbackHeadline
 import app.learnmate.domain.pointsSoFarLabel
@@ -86,6 +88,8 @@ fun TestScreen(
     onDismissError: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Set on the bonus challenge: a way back to S07 when the challenge can't load. */
+    onCancel: (() -> Unit)? = null,
 ) {
     val test = state.test
     Column(modifier.fillMaxSize().pageBackground(LearnmateTheme.colors.paper, LearnmateTheme.surfaces)) {
@@ -108,8 +112,9 @@ fun TestScreen(
                 ) {
                     state.error?.let { LearnmateAlert(it, AlertTone.Error) }
                     SecondaryButton("Try again", onRetry)
+                    onCancel?.let { SecondaryButton("Back to results", it) }
                 }
-            else -> Body(state, test, question, onSelect, onCheck, onNext, onDismissError)
+            else -> Body(state, test, question, onSelect, onCheck, onNext, onDismissError, onCancel)
         }
     }
 }
@@ -123,6 +128,7 @@ private fun Body(
     onCheck: () -> Unit,
     onNext: () -> Unit,
     onDismissError: () -> Unit,
+    onCancel: (() -> Unit)?,
 ) {
     val colors = LearnmateTheme.colors
     val feedback = state.feedback
@@ -154,7 +160,10 @@ private fun Body(
             }
             state.error?.let {
                 LearnmateAlert(it, AlertTone.Error)
-                GhostButton("Dismiss", onDismissError)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GhostButton("Dismiss", onDismissError)
+                    onCancel?.let { SecondaryButton("Back to results", it) }
+                }
             }
             if (feedback == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -252,16 +261,42 @@ private fun FeedbackRow(
 fun TestRoute(
     container: AppContainer,
     onFinished: () -> Unit,
+    /** The ungraded bonus challenge: same screen, no pause label and no badge snapshot. */
+    bonus: Boolean = false,
+    onCancel: (() -> Unit)? = null,
 ) {
     val session by container.sessionRepository.current.collectAsState(initial = null)
     val current = session ?: return
     val scope = rememberCoroutineScope()
     val controller =
-        remember(current.id) { TestController(current.id, current.testId, container.assessRepository, scope) }
-    LaunchedEffect(controller) { controller.load() }
+        remember(current.id, bonus) {
+            TestController(
+                current.id,
+                current.testId,
+                container.assessRepository,
+                scope,
+                if (bonus) ChallengeKind.BONUS else null,
+            )
+        }
+    LaunchedEffect(controller) {
+        // The snapshot has to predate the first answer, so S07 can tell which badge the test added.
+        if (!bonus && container.badgesBeforeTest.value?.first != current.id) {
+            try {
+                container.badgesBeforeTest.value = current.id to container.planRepository.progress().badges
+            } catch (e: ApiError) {
+                // No snapshot: S07 simply shows no badge card.
+            }
+        }
+        controller.load()
+    }
     val state by controller.state.collectAsState()
+    if (bonus) {
+        LaunchedEffect(state.test?.id) { state.test?.let { container.bonusTest.value = current.id to it.id } }
+    }
     LaunchedEffect(state.index, state.test) {
-        state.test?.let { container.pausedStep.value = "$TEST_STEP_PREFIX question ${state.index + 1} of ${it.questions.size}" }
+        if (!bonus) {
+            state.test?.let { container.pausedStep.value = "$TEST_STEP_PREFIX question ${state.index + 1} of ${it.questions.size}" }
+        }
     }
     // The question label is only true while the test is on screen.
     DisposableEffect(Unit) {
@@ -269,7 +304,7 @@ fun TestRoute(
     }
     LaunchedEffect(state.finished) {
         if (state.finished) {
-            container.testMissed.value = false
+            if (!bonus) container.testMissed.value = false
             onFinished()
         }
     }
@@ -291,5 +326,6 @@ fun TestRoute(
         onNext = controller::next,
         onDismissError = controller::dismissError,
         onRetry = controller::load,
+        onCancel = if (bonus) onCancel else null,
     )
 }

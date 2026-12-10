@@ -81,3 +81,12 @@ def band_for(pct: int, bands: dict[str, int]) -> str:
     if not 0 <= pct <= 100:
         raise ValueError("pct must be between 0 and 100")
     return next(band for band, floor in bands.items() if floor <= pct)
+
+
+def grade_delivery(status: str | None, attempts: int) -> str | None:
+    """'sent', 'pending' (not tried yet), 'retrying' (a send failed), or None when no grade message exists."""
+    if status is None:
+        return None
+    if status == "sent":
+        return "sent"
+    return "retrying" if attempts > 0 else "pending"

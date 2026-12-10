@@ -102,3 +102,17 @@ def test_test_spec_missing_step_raises_409() -> None:
     with pytest.raises(rules.AssessError) as e:
         rules.test_spec(plan)
     assert e.value.status == 409
+
+
+@pytest.mark.parametrize(
+    ("status", "attempts", "expected"),
+    [
+        (None, 0, None),
+        ("sent", 1, "sent"),
+        ("sent", 3, "sent"),
+        ("pending", 0, "pending"),
+        ("pending", 2, "retrying"),
+    ],
+)
+def test_grade_delivery(status, attempts, expected) -> None:
+    assert rules.grade_delivery(status, attempts) == expected

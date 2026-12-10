@@ -26,6 +26,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object TestResult
 
+@Serializable data object BonusTest
+
 @Serializable data class EndSession(
     val testMissed: Boolean = false,
     val openFallback: Boolean = false,

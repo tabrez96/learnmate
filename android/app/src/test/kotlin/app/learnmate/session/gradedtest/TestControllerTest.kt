@@ -3,11 +3,13 @@ package app.learnmate.session.gradedtest
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.learnmate.data.api.ChallengeRequestDto
 import app.learnmate.data.api.FakeLearnmateApi
 import app.learnmate.data.api.TestAnswerRequestDto
 import app.learnmate.data.api.httpError
 import app.learnmate.data.api.testDto
 import app.learnmate.data.assess.AssessRepository
+import app.learnmate.data.assess.ChallengeKind
 import app.learnmate.data.db.LearnmateDatabase
 import app.learnmate.domain.questionLabel
 import kotlinx.coroutines.test.TestScope
@@ -83,6 +85,27 @@ class TestControllerTest {
             assertTrue("createTest" in api.calls)
             assertFalse("test" in api.calls)
             assertEquals(0, s.index)
+        }
+
+    @Test
+    fun `bonus loads the challenge and never creates the graded test`() =
+        runTest {
+            api.challenge = testDto(id = 30, kind = "bonus")
+            val c =
+                TestController(7, 21, AssessRepository(api, db.sessionDao()), this, ChallengeKind.BONUS)
+                    .also {
+                        it.load()
+                        settle { !it.state.value.loading }
+                    }
+            assertTrue("createChallenge" in api.calls)
+            assertFalse("createTest" in api.calls)
+            assertFalse("test" in api.calls)
+            assertEquals(
+                "bonus",
+                c.state.value.test
+                    ?.kind,
+            )
+            assertEquals(listOf<Any>(ChallengeRequestDto("bonus")), api.bodies)
         }
 
     @Test

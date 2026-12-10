@@ -25,7 +25,12 @@ class TestScreenTest {
     private var nexts = 0
     private var retries = 0
 
-    private fun show(state: TestUiState) {
+    private var cancels = 0
+
+    private fun show(
+        state: TestUiState,
+        cancellable: Boolean = false,
+    ) {
         compose.setContent {
             LearnmateTheme(darkTheme = false, compact = false) {
                 TestScreen(
@@ -38,6 +43,7 @@ class TestScreenTest {
                     onNext = { nexts++ },
                     onDismissError = {},
                     onRetry = { retries++ },
+                    onCancel = if (cancellable) ({ cancels++ }) else null,
                 )
             }
         }
@@ -87,6 +93,33 @@ class TestScreenTest {
         show(testFeedbackSample)
         compose.onNodeWithText("Next question").performClick()
         assertEquals(1, nexts)
+    }
+
+    @Test
+    fun `failed bonus load offers a way back to the results`() {
+        show(testFailedSample, cancellable = true)
+        compose.onNodeWithText("Back to results").performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `failed graded load has no way back`() {
+        show(testFailedSample)
+        compose.onNodeWithText("Back to results").assertDoesNotExist()
+    }
+
+    @Test
+    fun `answer error on a bonus offers a way back to the results`() {
+        show(testMainSample().copy(error = "Can't reach the server."), cancellable = true)
+        compose.onNodeWithText("Back to results").performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `answer error on a graded test has no way back`() {
+        show(testMainSample().copy(error = "Can't reach the server."))
+        compose.onNodeWithText("Dismiss").assertIsDisplayed()
+        compose.onNodeWithText("Back to results").assertDoesNotExist()
     }
 
     @Test

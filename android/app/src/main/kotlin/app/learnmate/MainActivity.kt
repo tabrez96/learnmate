@@ -18,6 +18,7 @@ import app.learnmate.ui.material.TodaysMaterialRoute
 import app.learnmate.ui.mentor.MentorRoute
 import app.learnmate.ui.navigation.StartGraph
 import app.learnmate.ui.navigation.resolveStartGraph
+import app.learnmate.ui.result.TestResultRoute
 import app.learnmate.ui.sessionhome.SessionHomeRoute
 import app.learnmate.ui.settings.SettingsRoute
 import app.learnmate.ui.theme.LearnmateTheme
@@ -73,6 +74,10 @@ class MainActivity : ComponentActivity() {
                         MentorRoute(container, back, test)
                     }, test = { finished ->
                         TestRoute(container, finished)
+                    }, testResult = { finish, bonus ->
+                        TestResultRoute(container, finish, bonus)
+                    }, bonusTest = { finished, cancel ->
+                        TestRoute(container, finished, bonus = true, onCancel = cancel)
                     }, endSession = { missed, fallback, keep, home, settings ->
                         EndSessionRoute(container, missed, fallback, keep, home, settings)
                     }, sessionLock = { enabled, end, fallback, content ->

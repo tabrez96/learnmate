@@ -56,6 +56,12 @@ class AppContainer(
     /** Whether the daily test is unfinished, for S08's missed-test note; set by the session routes. Unknown counts as missed. */
     val testMissed = MutableStateFlow(true)
 
+    /** Progress badges when the graded test opened, keyed by session id; S07 shows the badge the test added. */
+    val badgesBeforeTest = MutableStateFlow<Pair<Long, List<String>>?>(null)
+
+    /** The bonus challenge's test id, keyed by session id; set by the bonus route, read by S07. */
+    val bonusTest = MutableStateFlow<Pair<Long, Long>?>(null)
+
     /** True while the mentor is writing a reply; the inactivity timer waits. */
     val mentorWriting = MutableStateFlow(false)
 

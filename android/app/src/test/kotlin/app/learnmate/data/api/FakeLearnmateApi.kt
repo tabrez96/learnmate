@@ -248,6 +248,9 @@ class FakeLearnmateApi : LearnmateApi {
     var messages = listOf(messageDto(1, "student"), messageDto(2))
     var postedMessage = PostMessageDto(messageDto(1, "student"), messageDto(2))
     var test = testDto()
+
+    /** Tests by id for `test(id)`; any other id answers [test]. */
+    val tests = mutableMapOf<Long, TestDto>()
     var testAnswer = TestAnswerDto(true, 1, "Because.", null, 10, false, testDto(currentIndex = 1, answers = listOf(1, null, null)))
     var challenge = testDto(id = 30, kind = "challenge")
 
@@ -390,7 +393,7 @@ class FakeLearnmateApi : LearnmateApi {
 
     override suspend fun test(testId: Long): TestDto {
         hit("test")
-        return test
+        return tests[testId] ?: test
     }
 
     override suspend fun answerTest(

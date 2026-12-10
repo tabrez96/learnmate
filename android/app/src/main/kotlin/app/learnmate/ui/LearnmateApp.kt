@@ -19,6 +19,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.learnmate.domain.MISSED_TEST_NOTE
+import app.learnmate.ui.navigation.BonusTest
 import app.learnmate.ui.navigation.EndSession
 import app.learnmate.ui.navigation.FirstRun
 import app.learnmate.ui.navigation.HandOver
@@ -54,6 +55,8 @@ fun LearnmateApp(
     ) -> Unit = { _, _, _ -> PlaceholderScreen("S04", "Session home") },
     mentor: @Composable (onBack: () -> Unit, onReadyForTest: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S05", "Mentor") },
     test: @Composable (onFinished: () -> Unit) -> Unit = { PlaceholderScreen("S06", "Test") },
+    testResult: @Composable (onFinish: () -> Unit, onBonus: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S07", "Test result") },
+    bonusTest: @Composable (onFinished: () -> Unit, onCancel: () -> Unit) -> Unit = { _, _ -> PlaceholderScreen("S06", "Bonus challenge") },
     endSession: @Composable (
         testMissed: Boolean,
         openFallback: Boolean,
@@ -117,7 +120,14 @@ fun LearnmateApp(
                         // S06 leaves the back stack so a finished test can't be reopened.
                         test { navController.navigate(TestResult) { popUpTo<Test> { inclusive = true } } }
                     }
-                    sessionScreen<TestResult> { PlaceholderScreen("S07", "Test result") }
+                    sessionScreen<TestResult> {
+                        testResult(
+                            { navController.navigate(EndSession(testMissed = false)) },
+                            { navController.navigate(BonusTest) },
+                        )
+                    }
+                    // S07 stays underneath and reloads to show the bonus points.
+                    sessionScreen<BonusTest> { bonusTest({ navController.popBackStack() }, { navController.popBackStack() }) }
                     sessionScreen<EndSession> {
                         // The session graph leaves the back stack, so nothing can return to a finished session.
                         val toParent: () -> Unit = { navController.navigate(ParentGraph) { popUpTo<SessionGraph> { inclusive = true } } }

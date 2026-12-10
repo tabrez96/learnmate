@@ -14,6 +14,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import app.learnmate.domain.MISSED_TEST_NOTE
 import app.learnmate.ui.components.GhostButton
+import app.learnmate.ui.navigation.BonusTest
 import app.learnmate.ui.navigation.EndSession
 import app.learnmate.ui.navigation.FirstRun
 import app.learnmate.ui.navigation.HandOver
@@ -164,6 +165,51 @@ class LearnmateAppTest {
     }
 
     @org.junit.Test
+    fun testResultFinishOpensEndSession() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(StartGraph.Session, nav, testResult = { finish, _ -> GhostButton("Finish", finish) })
+            }
+        }
+        compose.runOnUiThread { nav.navigate(TestResult) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Finish").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("S08 End session").assertIsDisplayed()
+    }
+
+    @org.junit.Test
+    fun testResultBonusRunsAndReturnsToTheResult() {
+        compose.setContent {
+            nav = rememberNavController()
+            LearnmateTheme {
+                LearnmateApp(
+                    StartGraph.Session,
+                    nav,
+                    testResult = { _, bonus -> GhostButton("Result bonus", bonus) },
+                    bonusTest = { finished, _ -> GhostButton("Bonus done", finished) },
+                )
+            }
+        }
+        compose.runOnUiThread { nav.navigate(TestResult) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Result bonus").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bonus done").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Result bonus").assertIsDisplayed()
+    }
+
+    @org.junit.Test
+    fun bonusPlaceholderIsS06() {
+        launch(StartGraph.Session)
+        compose.runOnUiThread { nav.navigate(BonusTest) }
+        compose.waitForIdle()
+        compose.onNodeWithText("S06 Bonus challenge").assertIsDisplayed()
+    }
+
+    @org.junit.Test
     fun backDoesNothingOnTest() {
         launch(StartGraph.Session)
         compose.runOnUiThread { nav.navigate(Test) }
@@ -222,7 +268,7 @@ class LearnmateAppTest {
         val session = nav.graph.findNode<SessionGraph>() as NavGraph
         val parent = nav.graph.findNode<ParentGraph>() as NavGraph
         assertEquals(
-            setOf(SessionHome, Mentor, Test, TestResult, EndSession()).map { it::class.qualifiedName }.toSet(),
+            setOf(SessionHome, Mentor, Test, TestResult, BonusTest, EndSession()).map { it::class.qualifiedName }.toSet(),
             session.map { it.route?.substringBefore('?') }.toSet(),
         )
         assertEquals(

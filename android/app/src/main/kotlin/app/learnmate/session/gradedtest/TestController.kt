@@ -3,6 +3,7 @@ package app.learnmate.session.gradedtest
 import app.learnmate.data.api.ApiError
 import app.learnmate.data.api.TestDto
 import app.learnmate.data.assess.AssessRepository
+import app.learnmate.data.assess.ChallengeKind
 import app.learnmate.session.home.isComplete
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,8 @@ class TestController(
     private val cachedTestId: Long?,
     private val assess: AssessRepository,
     private val scope: CoroutineScope,
+    /** Set for the ungraded bonus: the server returns the same test on every call, so a done bonus finishes at once. */
+    private val challenge: ChallengeKind? = null,
 ) {
     private val _state = MutableStateFlow(TestUiState())
     val state: StateFlow<TestUiState> = _state
@@ -26,7 +29,13 @@ class TestController(
         scope.launch {
             try {
                 // createTest is idempotent on the server, so it is always safe to fall back to it.
-                show(cachedTestId?.let { fetchOrNull(it) } ?: assess.createTest(sessionId))
+                show(
+                    if (challenge != null) {
+                        assess.challenge(sessionId, challenge)
+                    } else {
+                        cachedTestId?.let { fetchOrNull(it) } ?: assess.createTest(sessionId)
+                    },
+                )
             } catch (e: ApiError) {
                 _state.update { it.copy(error = e.message) }
             } finally {
