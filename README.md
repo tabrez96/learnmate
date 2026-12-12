@@ -66,6 +66,37 @@ Lock the session after 5 minutes with no activity, until a parent unlocks it wit
 
 <!-- /about -->
 
+## Releases
+
+Every version tag (`v1`, `v1.1`, ...) builds a signed APK and attaches it to that tag's GitHub release as
+`learnmate-<tag>.apk`. Download it from the repository's Releases page and install it on the tablet.
+
+Set these once under Settings > Secrets and variables > Actions:
+
+| Secret                      | Value                                                     |
+| --------------------------- | --------------------------------------------------------- |
+| `LEARNMATE_SERVER_URL`      | The tunnel hostname, e.g. `https://learnmate.example.com` |
+| `LEARNMATE_DEVICE_TOKEN`    | The same device token as in the server's `.env`           |
+| `ANDROID_KEYSTORE_BASE64`   | The keystore file, base64-encoded on one line             |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password                                     |
+| `ANDROID_KEY_ALIAS`         | The key alias (`learnmate` below)                         |
+| `ANDROID_KEY_PASSWORD`      | The key password                                          |
+
+Make the keystore once with the JDK's `keytool` and encode it:
+
+```sh
+keytool -genkeypair -v -keystore learnmate-release.jks -alias learnmate -keyalg RSA -keysize 4096 -validity 10000
+base64 < learnmate-release.jks | tr -d '\n'   # paste the output into ANDROID_KEYSTORE_BASE64
+```
+
+Keep `learnmate-release.jks` and its passwords somewhere safe outside the repo: an update only installs over the
+existing app if it is signed with the same key. If a secret is missing, the release workflow stops before building
+and names the missing secrets.
+
+To build a signed APK locally, set `ANDROID_KEYSTORE_FILE` (path to the keystore), `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as environment variables or Gradle properties, then run
+`./gradlew assembleRelease` from `android/` (`cd android` first); without them the release APK is built unsigned.
+
 ## Development
 
 ### Server (`server/`)
@@ -190,6 +221,8 @@ betterleaks git --redact --verbose .   # scan the full git history; fails on any
 ### CI
 
 GitHub Actions runs five jobs on every pull request: `server`, `android`, `prettier`, `deploy` (validates the Compose file) and `secrets` (betterleaks over the full git history).
+
+`.github/workflows/release.yml` runs on every pushed `v*` tag and publishes the signed APK (see Releases).
 
 ---
 
