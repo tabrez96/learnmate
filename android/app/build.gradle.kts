@@ -16,6 +16,17 @@ val localProperties =
         if (file.exists()) file.inputStream().use { load(it) }
     }
 
+// Release signing comes from environment variables (the release workflow) or Gradle properties. Without
+// ANDROID_KEYSTORE_FILE the release APK is built unsigned, so local and pull-request builds need no key.
+fun releaseSigning(name: String): String? =
+    providers
+        .environmentVariable(name)
+        .orElse(providers.gradleProperty(name))
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+
+val releaseKeystoreFile = releaseSigning("ANDROID_KEYSTORE_FILE")
+
 android {
     namespace = "app.learnmate"
     compileSdk = 36
@@ -41,6 +52,17 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (releaseKeystoreFile != null) {
+            create("release") {
+                storeFile = file(releaseKeystoreFile)
+                storePassword = releaseSigning("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = releaseSigning("ANDROID_KEY_ALIAS")
+                keyPassword = releaseSigning("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // An Android OAuth client id is not a secret; it only identifies the app to Google.
@@ -49,6 +71,9 @@ android {
                 "GOOGLE_ANDROID_CLIENT_ID",
                 "\"${localProperties.getProperty("google.androidClientId", "")}\"",
             )
+        }
+        release {
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
