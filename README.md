@@ -71,6 +71,10 @@ Lock the session after 5 minutes with no activity, until a parent unlocks it wit
 Every version tag (`v1`, `v1.1`, ...) builds a signed APK and attaches it to that tag's GitHub release as
 `learnmate-<tag>.apk`. Download it from the repository's Releases page and install it on the tablet.
 
+Every CI run on `develop` and on pull requests also attaches an installable debug APK to the run as the
+artifact `learnmate-debug-<short sha>` (kept 14 days). Download it from the run's Summary page under Artifacts;
+it is built without `local.properties`, so it points at `http://127.0.0.1:8000` with no device token.
+
 Set these once under Settings > Secrets and variables > Actions:
 
 | Secret                      | Value                                                     |
@@ -220,7 +224,7 @@ betterleaks git --redact --verbose .   # scan the full git history; fails on any
 
 ### CI
 
-GitHub Actions runs five jobs on every pull request: `server`, `android`, `prettier`, `deploy` (validates the Compose file) and `secrets` (betterleaks over the full git history).
+GitHub Actions runs five jobs on every pull request: `server`, `android` (ktlint, unit tests, and the debug APK artifact), `prettier`, `deploy` (validates the Compose file) and `secrets` (betterleaks over the full git history).
 
 `.github/workflows/release.yml` runs on every pushed `v*` tag and publishes the signed APK (see Releases).
 
